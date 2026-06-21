@@ -22,6 +22,7 @@ const AMMO_CATALOG = {
     ".22LR CCI SV":         { bc_g7:.058, mv:330, wGr:40, dMm:5.59, zero:50 },
     ".22LR Eley Tenex":     { bc_g7:.066, mv:325, wGr:40, dMm:5.59, zero:50 },
     ".22LR CCI Quiet":      { bc_g7:.052, mv:228, wGr:40, dMm:5.59, zero:50 },
+    ".22LR RWS R50":        { bc_g1:0.148, bc_g7:0.0755, mv:342, wGr:40, dMm:5.65, zero:50 },
     ".17 HMR V-Max":        { bc_g7:.107, mv:775, wGr:17, dMm:4.39, zero:50 },
     ".22 WMR 40gr":         { bc_g7:.085, mv:580, wGr:40, dMm:5.59, zero:50 },
   },
@@ -86,7 +87,7 @@ function g7cd(m){
   return .12
 }
 
-function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0){
+function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcModel="G7"){
   const a=FLAT[ammoKey]; if(!a||dist<=0)return null
   const h=scopeH_cm/100, g=9.80665, dt=.002
   const tk=273.15+(wx.temp??15)
@@ -94,7 +95,8 @@ function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0){
   const sos=331.3*Math.sqrt(tk/273.15)
   const mv=wx.mv??a.mv
   // dragFactor>1 = più resistenza (bullet cade di più), <1 = meno resistenza
-  const BC_SI=(a.bc_g7/Math.max(0.1,dragFactor))*BC_CONV
+  const bcG7=bcModel==="G1"?(a.bc_g1??a.bc_g7)*0.51:a.bc_g7
+  const BC_SI=(bcG7/Math.max(0.1,dragFactor))*BC_CONV
 
   const fly=(ang,maxX)=>{
     let vx=mv*Math.cos(ang),vy=mv*Math.sin(ang),x=0,y=-h,t=0
@@ -573,7 +575,7 @@ function Widget({label, color, onClick, children, badge, active}){
       border:`1px solid ${active?color+"66":_grna(.12)}`,
       padding:"10px 8px", cursor:"pointer",
       display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
-      gap:3, position:"relative", minHeight:140,
+      gap:3, position:"relative", minHeight:160,
       transition:"border-color .1s", userSelect:"none",
       boxShadow:active?`0 0 14px ${color}22`:"none",
       WebkitTapHighlightColor:"transparent",
@@ -629,6 +631,11 @@ export default function App(){
   // ── Unità ──
   const [units, setUnits] = useState(()=>loadSettings().units??"metric") // "metric" | "imp"
 
+  // ── Modello balistico BC ──
+  const [bcModel, setBcModel] = useState(()=>loadSettings().bcModel??"G7")
+  const bcModelRef = useRef(bcModel)
+  useEffect(()=>{bcModelRef.current=bcModel},[bcModel])
+
   // ── Unità display: MOA vs MRAD ──
   const [unit, setUnit] = useState(()=>loadSettings().unit??"MOA")
   const unitRef = useRef(unit)
@@ -664,8 +671,8 @@ export default function App(){
 
   // ── Salva settings quando cambiano ──
   useEffect(()=>{
-    saveSettings({units, unit, audio, theme})
-  },[units, unit, audio, theme])
+    saveSettings({units, unit, audio, theme, bcModel})
+  },[units, unit, audio, theme, bcModel])
 
   // ── Profili ──
   const [profiles, setProfiles] = useState(()=>loadProfiles())
@@ -712,17 +719,17 @@ export default function App(){
   useEffect(()=>{distRef.current=dist},[dist])
 
   useEffect(()=>{
-    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx)
+    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel)
     setSol(r); setPulse(true)
     const t=setTimeout(()=>setPulse(false),300)
     return()=>clearTimeout(t)
-  },[dist,ammoKey,scopeH,zeroM,wx])
+  },[dist,ammoKey,scopeH,zeroM,wx,bcModel])
 
   useEffect(()=>{
     const isRim=ammoGroup==="RIMFIRE"
     const steps=isRim?[25,50,75,100,125,150,175,200,225,250]:[50,100,150,200,300,400,500,600,700,800]
-    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx)||{})})))
-  },[ammoKey,ammoGroup,scopeH,zeroM,wx])
+    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,1.0,bcModel)||{})})))
+  },[ammoKey,ammoGroup,scopeH,zeroM,wx,bcModel])
 
   // ── Geolocation ──
   useEffect(()=>{
@@ -759,7 +766,7 @@ export default function App(){
   const shotsLeftRef   = useRef(0)
   useEffect(()=>{stageActiveRef.current=stageActive},[stageActive])
   const curTarget = currentStage?.targets[tgtIdx]
-  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx):null
+  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel):null
 
   // ── Timer ──
   const [timerSecs,    setTimerSecs]    = useState(90)
@@ -843,7 +850,7 @@ export default function App(){
   // ── Stage logic ──
   const speakTarget = useCallback((stage, idx, wx_)=>{
     const t=stage.targets[idx]; if(!t)return
-    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current)
+    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,1.0,bcModelRef.current)
     const wt=s&&Math.abs(s.windMoa??0)>0.2?`, vento ${ttsU(s.windMoa)}`:""
     // Solo: lettera bersaglio + alza + vento
     speak(`${t.berLabel||t.id}. Alza ${ttsU(s?.dropMoa??0)}${wt}.`,true)
@@ -896,7 +903,7 @@ export default function App(){
     if(!stage?.targets.length)return
     const curWx=wxRef.current
     // Calcola DOPE per tutti i bersagli/posizioni
-    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx)||{})}))
+    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,1.0,bcModelRef.current)||{})}))
     stageRef.current=stage; setCurrentStage(stage)
     setTgtIdx(0); setShotsLeft(stage.targets[0].shots)
     tgtIdxRef.current=0; shotsLeftRef.current=stage.targets[0].shots
@@ -1155,12 +1162,12 @@ export default function App(){
       return
     }
     if(/alzo|correzione|dati/.test(t)){
-      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current)
+      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current)
       if(s)speak(`A ${distRef.current} metri: alza ${ttsU(s.dropMoa)}, deriva ${ttsU(s.windMoa)}`,true)
       return
     }
     const dm=t.match(/distanza\s+(\d+)/)
-    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current);if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
+    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current);if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
     if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
     if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
     const tmM=t.match(/timer\s+(\d+)\s*min/);if(tmM){startTimer(+tmM[1]*60);speak(`Timer ${tmM[1]} minuti`);return}
@@ -1534,6 +1541,11 @@ export default function App(){
                     ))}
                   </div>
                   {!sol.supersonic&&<div style={{fontSize:5,color:AMB,marginTop:3}}>⚠ SUBSONICO</div>}
+                  <div style={{display:"flex",justifyContent:"flex-end",marginTop:2}}>
+                    <span style={{fontSize:7,color:bcModel==="G1"?AMB:GRN,fontFamily:"Orbitron,monospace",opacity:.7}}>
+                      {bcModel}
+                    </span>
+                  </div>
                 </div>
               ):(
                 <div style={{color:grna(.2),fontSize:20}}>—</div>
@@ -1648,7 +1660,7 @@ export default function App(){
               let meanDelta=null
               if(nPts>0){
                 const deltas=pts.map(p=>{
-                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,prof?.customDragFactor??1)
+                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,prof?.customDragFactor??1,bcModel)
                   if(!s)return null
                   const pred=unit==="MOA"?s.dropMoa:s.dropMrad
                   return p.measuredMrad-(unit==="MOA"?s.dropMoa:s.dropMrad)
@@ -2227,7 +2239,7 @@ export default function App(){
         const pts=(prof.truingPoints||[]).filter(p=>p.measuredMrad!=null&&p.dist>0)
         // Calcola predicted per ogni punto
         const rows=pts.map(p=>{
-          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,1.0)
+          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel)
           const pred=s?(unit==="MOA"?s.dropMoa:s.dropMrad):null
           const meas=unit==="MOA"?p.measuredMrad*3.4377:p.measuredMrad
           const delta=pred!=null?+(meas-pred).toFixed(3):null
@@ -2401,7 +2413,7 @@ export default function App(){
         // stile card AB chiaro
         const LC="#0a0f0a"
         const LBL={fontSize:11,color:CYN,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:".06em",marginBottom:4}
-        const CARD={background:"rgba(0,212,255,.03)",border:"1px solid rgba(0,212,255,.12)",borderRadius:6,padding:"14px",marginBottom:10}
+        const CARD={background:"rgba(0,212,255,.03)",border:"1px solid rgba(0,212,255,.12)",borderRadius:12,padding:"18px",marginBottom:10}
         const HDR={display:"flex",justifyContent:"space-between",alignItems:"center",
           fontFamily:"Orbitron,monospace",fontSize:11,color:"#e8f0e8",letterSpacing:".1em",
           paddingBottom:8,marginBottom:10,borderBottom:"1px solid rgba(255,255,255,.07)"}
@@ -3014,6 +3026,16 @@ export default function App(){
               <div style={{display:"flex",gap:8}}>
                 <SBtn active={unit==="MOA"} onClick={()=>setUnit("MOA")} style={{flex:1}}>MOA</SBtn>
                 <SBtn active={unit==="MRAD"} onClick={()=>setUnit("MRAD")} style={{flex:1}}>MRAD</SBtn>
+              </div>
+            </div>
+            <div style={{marginBottom:12}}>
+              <div style={{...SH,fontSize:11,marginBottom:8}}>MODELLO BALISTICO BC</div>
+              <div style={{display:"flex",gap:8}}>
+                <SBtn active={bcModel==="G7"} onClick={()=>setBcModel("G7")} style={{flex:1}}>G7 (default)</SBtn>
+                <SBtn active={bcModel==="G1"} onClick={()=>setBcModel("G1")} style={{flex:1}}>G1 → G7 auto</SBtn>
+              </div>
+              <div style={{fontSize:9,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
+                G1: usa bc_g1 × 0.51 come G7 equivalente. Per munizioni con solo BC G1 dichiarato (es. RWS R50).
               </div>
             </div>
           </div>
