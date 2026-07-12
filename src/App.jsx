@@ -230,8 +230,8 @@ const U = {
 // Mappa un profilo salvato (mm) sull'oggetto rifle atteso da physSolve/millerSg (cm)
 const rifleOf = p => ({
   mGr: p?.bulletWeightGr,
-  dCm: (p?.bulletDiaMm||0)/10,
-  lCm: (p?.bulletLengthMm||0)/10,
+  dCm: p?.bulletDiaMm||0,
+  lCm: p?.bulletLengthMm||0,
   twistCm: p?.twistCm,
 })
 
@@ -442,7 +442,7 @@ const PROFILE_TEMPLATE = {
 const SK_GIALLE_PROFILE = {
   ...PROFILE_TEMPLATE,
   id:1, name:"SK gialle", caliber:".22LR",
-  bulletName:"SK Standard Plus", bulletWeightGr:40.0, bulletDiaMm:5.69, bulletLengthMm:12.19,
+  bulletName:"SK Standard Plus", bulletWeightGr:40.0, bulletDiaMm:0.569, bulletLengthMm:0.89,
   bcModel:"G1", bcValue:0.131, customDragFactor:1.0,
   mvMs:326.1, zeroM:50, scopeHeightCm:6.5,
   twistCm:40.64, twistDir:"R",
@@ -2507,10 +2507,10 @@ export default function App(){
           </div>
         )
 
-        // calcola Sg approssimativo (Miller formula)
-        const dCm=(ep.bulletDiaMm||0)/10
+        // calcola Sg approssimativo (Miller formula) — bulletDiaMm/bulletLengthMm sono già in CM (vedi input UI)
+        const dCm=ep.bulletDiaMm||0
         const mGr=ep.bulletWeightGr||0
-        const lCm=(ep.bulletLengthMm||0)/10
+        const lCm=ep.bulletLengthMm||0
         const twistCm=ep.twistCm||40.64
         const mvMs=ep.mvMs||326
         const sgRaw = millerSg(mGr, dCm, lCm, twistCm, mvMs)
