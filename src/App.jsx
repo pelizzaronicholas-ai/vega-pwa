@@ -87,55 +87,113 @@ function g7cd(m){
   return .12
 }
 
-function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcModel="G7"){
+const OMEGA_E = 7.2921159e-5 // rad/s, velocità angolare rotazione terrestre
+
+// Formula di stabilità di Miller — input in cm/gr/m·s⁻¹ (stesse unità del profilo)
+function millerSg(mGr, dCm, lCm, twistCm, mv_ms){
+  if(!(mGr>0 && dCm>0 && lCm>0 && twistCm>0)) return null
+  const dIn=dCm/2.54, lIn=lCm/2.54, twistIn=twistCm/2.54, mv_fps=mv_ms/0.3048
+  const twistCal = twistIn/dIn
+  const l = lIn/dIn
+  let sg = (30*mGr)/(Math.pow(twistCal,2)*Math.pow(dIn,3)*l*(1+l*l))
+  sg *= Math.pow(mv_fps/2800, 1/3)
+  return sg
+}
+
+// Densità aria: ICAO standard atmosphere + umidità (Arden Buck)
+function airDensity(tempC, alt, humidity, pressureHpa){
+  const P0=101325, T0=288.15, Rd=287.05
+  const Tk=273.15+tempC
+  const P = pressureHpa ? pressureHpa*100 : P0*Math.pow(1-0.0065*alt/T0, 5.2559)
+  const es = 611.21*Math.exp((18.678-tempC/234.5)*(tempC/(257.14+tempC)))
+  const e = es*((humidity??50)/100)
+  return (P - 0.378*e)/(Rd*Tk)
+}
+
+function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcModel="G7", rifle={}){
   const a=FLAT[ammoKey]; if(!a||dist<=0)return null
   const h=scopeH_cm/100, g=9.80665, dt=.002
-  const tk=273.15+(wx.temp??15)
-  const rhoAir=Math.exp(-(wx.alt??0)/8500)*(288.15/tk)*1.225
+  const tempC = wx.temp??15
+  const tk=273.15+tempC
+  const rhoAir = airDensity(tempC, wx.alt??0, wx.humidity, wx.pressureHpa)
   const sos=331.3*Math.sqrt(tk/273.15)
   const mv=wx.mv??a.mv
   // dragFactor>1 = più resistenza (bullet cade di più), <1 = meno resistenza
   const bcG7=bcModel==="G1"?(a.bc_g1??a.bc_g7)*0.51:a.bc_g7
   const BC_SI=(bcG7/Math.max(0.1,dragFactor))*BC_CONV
 
+  const windAngRad=(wx.windAngle??90)*Math.PI/180
+  const windAlong=(wx.wind??0)*Math.cos(windAngRad)
+  const windCross=(wx.wind??0)*Math.sin(windAngRad)
+  const windVert=wx.windVert??0
+
+  const lat=(wx.lat??45.67)*Math.PI/180
+  const az=(wx.azimuth??0)*Math.PI/180
+  const sL=Math.sin(lat), cL=Math.cos(lat)
+
   const fly=(ang,maxX)=>{
-    let vx=mv*Math.cos(ang),vy=mv*Math.sin(ang),x=0,y=-h,t=0
-    const acc=(vx2,vy2)=>{
-      const v=Math.sqrt(vx2*vx2+vy2*vy2); if(v<1)return[vx2,vy2,0,-g]
+    let vx=mv*Math.cos(ang), vy=mv*Math.sin(ang), vz=0
+    let x=0, y=-h, z=0, t=0
+    const acc=(vx2,vy2,vz2)=>{
+      const rvx=vx2-windAlong, rvy=vy2-windVert, rvz=vz2-windCross
+      const v=Math.sqrt(rvx*rvx+rvy*rvy+rvz*rvz)
+      if(v<1) return [vx2,vy2,vz2, 0,-g,0]
       const drag=rhoAir*v*v*g7cd(v/sos)/(2*BC_SI)
-      return[vx2,vy2,-drag*vx2/v,-g-drag*vy2/v]
+      let ax=-drag*rvx/v, ay=-g-drag*rvy/v, az2=-drag*rvz/v
+      const vE=vx2*Math.sin(az)+vz2*Math.cos(az)
+      const vN=vx2*Math.cos(az)-vz2*Math.sin(az)
+      const vU=vy2
+      const aE=2*OMEGA_E*(sL*vN - cL*vU)
+      const aN=-2*OMEGA_E*sL*vE
+      const aU=2*OMEGA_E*cL*vE
+      ax += aE*Math.sin(az)+aN*Math.cos(az)
+      az2 += aE*Math.cos(az)-aN*Math.sin(az)
+      ay += aU
+      return [vx2,vy2,vz2, ax,ay,az2]
     }
-    while(x<maxX+2&&t<8){
-      const[dx1,dy1,dvx1,dvy1]=acc(vx,vy)
-      const[dx2,dy2,dvx2,dvy2]=acc(vx+dvx1*dt/2,vy+dvy1*dt/2)
-      const[dx3,dy3,dvx3,dvy3]=acc(vx+dvx2*dt/2,vy+dvy2*dt/2)
-      const[dx4,dy4,dvx4,dvy4]=acc(vx+dvx3*dt,vy+dvy3*dt)
-      x+=dt*(dx1+2*dx2+2*dx3+dx4)/6; y+=dt*(dy1+2*dy2+2*dy3+dy4)/6
-      vx+=dt*(dvx1+2*dvx2+2*dvx3+dvx4)/6; vy+=dt*(dvy1+2*dvy2+2*dvy3+dvy4)/6; t+=dt
+    while(x<maxX+2 && t<8){
+      const k1=acc(vx,vy,vz)
+      const k2=acc(vx+k1[3]*dt/2, vy+k1[4]*dt/2, vz+k1[5]*dt/2)
+      const k3=acc(vx+k2[3]*dt/2, vy+k2[4]*dt/2, vz+k2[5]*dt/2)
+      const k4=acc(vx+k3[3]*dt,   vy+k3[4]*dt,   vz+k3[5]*dt)
+      x+=dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6
+      y+=dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6
+      z+=dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+      vx+=dt*(k1[3]+2*k2[3]+2*k3[3]+k4[3])/6
+      vy+=dt*(k1[4]+2*k2[4]+2*k3[4]+k4[4])/6
+      vz+=dt*(k1[5]+2*k2[5]+2*k3[5]+k4[5])/6
+      t+=dt
     }
-    return{y,t,vEnd:Math.sqrt(vx*vx+vy*vy)}
+    return {y,z,t,vEnd:Math.sqrt(vx*vx+vy*vy+vz*vz)}
   }
 
   let lo=-.5,hi=2,za=0
   for(let i=0;i<60;i++){za=(lo+hi)/2; fly(za,zeroM).y>0?hi=za:lo=za}
 
-  const{y:yTgt,t:tof,vEnd}=fly(za,dist)
+  const{y:yTgt,z:zTgt,t:tof,vEnd}=fly(za,dist)
   // LOS = y=0 (orizzontale nel sistema scope-referenziato)
   // Bisection garantisce bullet y=0 a x=zeroM
   // drop positivo = proiettile sotto LOS = correzione UP
   const drop=-yTgt
   const dropMoa=drop/dist*(180/Math.PI)*60
-  const wComp=(wx.wind??0)*Math.sin((wx.windAngle??90)*Math.PI/180)
-  const windMoa=Math.atan2(wComp*(tof-dist/mv),dist)*(180/Math.PI)*60
-  const sdMoa=a.dMm>=7.8?1.25*Math.pow(tof,1.83)/(dist/1000)*.05:0
+
+  const sg = millerSg(rifle.mGr, rifle.dCm, rifle.lCm, rifle.twistCm, mv)
+  const spinDriftM = sg ? 1.25*(sg+1.2)*Math.pow(tof,1.83)*0.0254 : 0
+  const KAJ=0.0087 // costante empirica aerodynamic jump (Litz)
+  const ajM = sg ? (KAJ*sg*windCross/mv)*dist : 0
+
+  const totalWindageM = zTgt + spinDriftM + ajM
+  const windMoa = Math.atan2(totalWindageM, dist)*(180/Math.PI)*60
   const energy=.5*(a.wGr*6.48e-5)*vEnd*vEnd
 
   return{
     dropMoa:+dropMoa.toFixed(2), dropMrad:+(dropMoa/3.4377).toFixed(3),
     windMoa:+windMoa.toFixed(2), windMrad:+(windMoa/3.4377).toFixed(3),
-    sdMoa:+sdMoa.toFixed(2), tofMs:+(tof*1000).toFixed(0),
+    sdMoa:+((spinDriftM/dist)*(180/Math.PI)*60).toFixed(2),
+    ajMoa:+((ajM/dist)*(180/Math.PI)*60).toFixed(2),
+    tofMs:+(tof*1000).toFixed(0),
     velMs:+vEnd.toFixed(0), eneJ:+energy.toFixed(0),
-    dist, supersonic:vEnd>sos,
+    dist, supersonic:vEnd>sos, sg: sg?+sg.toFixed(2):null,
   }
 }
 
@@ -168,6 +226,14 @@ const U = {
   toCm:  (v,u)   => u==="imp" ? v*2.54 : v,
   toC:   (v,u)   => u==="imp" ? (v-32)*5/9 : v,
 }
+
+// Mappa un profilo salvato (mm) sull'oggetto rifle atteso da physSolve/millerSg (cm)
+const rifleOf = p => ({
+  mGr: p?.bulletWeightGr,
+  dCm: (p?.bulletDiaMm||0)/10,
+  lCm: (p?.bulletLengthMm||0)/10,
+  twistCm: p?.twistCm,
+})
 
 // localStorage profili
 const KEY_PROFILES = "vega_profiles_v1"
@@ -701,9 +767,11 @@ export default function App(){
   const ammoKeyRef = useRef(ammoKey)
   const scopeHRef  = useRef(scopeH)
   const zeroMRef   = useRef(zeroM)
+  const activeProfileRef = useRef(activeProfile)
   useEffect(()=>{ammoKeyRef.current=ammoKey},[ammoKey])
   useEffect(()=>{scopeHRef.current=scopeH},[scopeH])
   useEffect(()=>{zeroMRef.current=zeroM},[zeroM])
+  useEffect(()=>{activeProfileRef.current=activeProfile},[activeProfile])
 
   // ── Meteo ──
   const [wx, setWx] = useState({temp:15,alt:0,wind:0,windAngle:90,mv:null})
@@ -719,17 +787,17 @@ export default function App(){
   useEffect(()=>{distRef.current=dist},[dist])
 
   useEffect(()=>{
-    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel)
+    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile))
     setSol(r); setPulse(true)
     const t=setTimeout(()=>setPulse(false),300)
     return()=>clearTimeout(t)
-  },[dist,ammoKey,scopeH,zeroM,wx,bcModel])
+  },[dist,ammoKey,scopeH,zeroM,wx,bcModel,activeProfile])
 
   useEffect(()=>{
     const isRim=ammoGroup==="RIMFIRE"
     const steps=isRim?[25,50,75,100,125,150,175,200,225,250]:[50,100,150,200,300,400,500,600,700,800]
-    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,1.0,bcModel)||{})})))
-  },[ammoKey,ammoGroup,scopeH,zeroM,wx,bcModel])
+    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile))||{})})))
+  },[ammoKey,ammoGroup,scopeH,zeroM,wx,bcModel,activeProfile])
 
   // ── Geolocation ──
   useEffect(()=>{
@@ -766,7 +834,7 @@ export default function App(){
   const shotsLeftRef   = useRef(0)
   useEffect(()=>{stageActiveRef.current=stageActive},[stageActive])
   const curTarget = currentStage?.targets[tgtIdx]
-  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel):null
+  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile)):null
 
   // ── Timer ──
   const [timerSecs,    setTimerSecs]    = useState(90)
@@ -850,7 +918,7 @@ export default function App(){
   // ── Stage logic ──
   const speakTarget = useCallback((stage, idx, wx_)=>{
     const t=stage.targets[idx]; if(!t)return
-    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,1.0,bcModelRef.current)
+    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current))
     const wt=s&&Math.abs(s.windMoa??0)>0.2?`, vento ${ttsU(s.windMoa)}`:""
     // Solo: lettera bersaglio + alza + vento
     speak(`${t.berLabel||t.id}. Alza ${ttsU(s?.dropMoa??0)}${wt}.`,true)
@@ -903,7 +971,7 @@ export default function App(){
     if(!stage?.targets.length)return
     const curWx=wxRef.current
     // Calcola DOPE per tutti i bersagli/posizioni
-    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,1.0,bcModelRef.current)||{})}))
+    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,1.0,bcModelRef.current,rifleOf(activeProfile))||{})}))
     stageRef.current=stage; setCurrentStage(stage)
     setTgtIdx(0); setShotsLeft(stage.targets[0].shots)
     tgtIdxRef.current=0; shotsLeftRef.current=stage.targets[0].shots
@@ -916,7 +984,7 @@ export default function App(){
     // Nessun briefing vocale — l'atleta conosce già lo stage
     // Segnale minimo: solo il nome e il comando per partire
     speak(`${stage.name}. Pronto. Di "vai" per iniziare.`,true)
-  },[speak,ttsU,ammoKey,scopeH,zeroM,bleConnected])
+  },[speak,ttsU,ammoKey,scopeH,zeroM,bleConnected,activeProfile])
 
   // Attivazione effettiva dello stage ("go")
   const startGara = useCallback((garaObj)=>{
@@ -1162,12 +1230,12 @@ export default function App(){
       return
     }
     if(/alzo|correzione|dati/.test(t)){
-      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current)
+      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current))
       if(s)speak(`A ${distRef.current} metri: alza ${ttsU(s.dropMoa)}, deriva ${ttsU(s.windMoa)}`,true)
       return
     }
     const dm=t.match(/distanza\s+(\d+)/)
-    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current);if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
+    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current));if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
     if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
     if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
     const tmM=t.match(/timer\s+(\d+)\s*min/);if(tmM){startTimer(+tmM[1]*60);speak(`Timer ${tmM[1]} minuti`);return}
@@ -1660,7 +1728,7 @@ export default function App(){
               let meanDelta=null
               if(nPts>0){
                 const deltas=pts.map(p=>{
-                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,prof?.customDragFactor??1,bcModel)
+                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,prof?.customDragFactor??1,bcModel,rifleOf(prof))
                   if(!s)return null
                   const pred=unit==="MOA"?s.dropMoa:s.dropMrad
                   return p.measuredMrad-(unit==="MOA"?s.dropMoa:s.dropMrad)
@@ -2239,7 +2307,7 @@ export default function App(){
         const pts=(prof.truingPoints||[]).filter(p=>p.measuredMrad!=null&&p.dist>0)
         // Calcola predicted per ogni punto
         const rows=pts.map(p=>{
-          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel)
+          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(prof))
           const pred=s?(unit==="MOA"?s.dropMoa:s.dropMrad):null
           const meas=unit==="MOA"?p.measuredMrad*3.4377:p.measuredMrad
           const delta=pred!=null?+(meas-pred).toFixed(3):null
@@ -2445,9 +2513,8 @@ export default function App(){
         const lCm=(ep.bulletLengthMm||0)/10
         const twistCm=ep.twistCm||40.64
         const mvMs=ep.mvMs||326
-        const Sg=dCm>0&&mGr>0&&lCm>0
-          ? +(30*(mGr/15.43)/(Math.pow(dCm*10,3)*(lCm*10/((dCm*10)*Math.PI))*(Math.pow(twistCm/10/(dCm*10),2)))).toFixed(2)
-          : null
+        const sgRaw = millerSg(mGr, dCm, lCm, twistCm, mvMs)
+        const Sg = sgRaw!==null ? +sgRaw.toFixed(2) : null
 
         return(
         <>
