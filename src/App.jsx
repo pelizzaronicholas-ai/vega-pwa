@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import vegaImg from '../public/vega.jpg'
+import { starPing, starPushDope, starTimerStart, starTimerStop, DEFAULT_IP as STAR_DEFAULT_IP } from './starDevice.js'
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
@@ -793,6 +794,12 @@ export default function App(){
     return()=>clearTimeout(t)
   },[dist,ammoKey,scopeH,zeroM,wx,bcModel,activeProfile])
 
+  // Mirror the solved DOPE onto the STAR wrist display whenever it changes.
+  useEffect(()=>{
+    if(!starConnected||!sol)return
+    starPushDope(starIP,{dist,windKmh:(wx.wind??0)*3.6,sol}).catch(()=>setStarConnected(false))
+  },[sol,dist,wx,starConnected,starIP])
+
   useEffect(()=>{
     const isRim=ammoGroup==="RIMFIRE"
     const steps=isRim?[25,50,75,100,125,150,175,200,225,250]:[50,100,150,200,300,400,500,600,700,800]
@@ -886,6 +893,29 @@ export default function App(){
   const [bleName,      setBleName]      = useState("")
   const [bleError,     setBleError]     = useState("")
   const bleDevRef  = useRef(null)
+
+  // ── STAR wrist display (WiFi, local network — see starDevice.js) ──
+  const [starIP,        setStarIP]        = useState(STAR_DEFAULT_IP)
+  const [starConnected, setStarConnected] = useState(false)
+  const [starError,     setStarError]     = useState("")
+  const [starBusy,      setStarBusy]      = useState(false)
+
+  const connectStar = useCallback(async()=>{
+    setStarError(""); setStarBusy(true)
+    try{
+      await starPing(starIP)
+      setStarConnected(true)
+    }catch(e){
+      setStarConnected(false)
+      setStarError("STAR non raggiungibile: connetti il telefono al WiFi \"STAR-Ballistics\" (se VEGA è su HTTPS, usa invece npm run dev)")
+    }finally{
+      setStarBusy(false)
+    }
+  },[starIP])
+
+  const disconnectStar = useCallback(()=>{
+    setStarConnected(false)
+  },[])
 
   // ── MV manuale ──
   const [mvList, setMvList] = useState([])
@@ -1018,6 +1048,7 @@ export default function App(){
     const startTime=Date.now()
     const firedAlerts=new Set()
     setTimerLeft(total); timerLeftRef.current=total; setTimerRunning(true)
+    if(starConnected)starTimerStart(starIP).catch(()=>{})
     timerRef.current=setInterval(()=>{
       // Usa Date.now() per evitare drift di setInterval
       const elapsed=Math.floor((Date.now()-startTime)/1000)
@@ -1037,12 +1068,16 @@ export default function App(){
       if(countdown10Ref.current&&left>0&&left<=10) playBeep(660,0.08)
       if(left<=0){
         clearInterval(timerRef.current); setTimerRunning(false)
+        if(starConnected)starTimerStop(starIP).catch(()=>{})
         playTriple(); speak("Tempo scaduto",true)
       }
     },200) // poll ogni 200ms per reattività immediata
-  },[timerSecs,speak,playBeep,playTriple])
+  },[timerSecs,speak,playBeep,playTriple,starConnected,starIP])
 
-  const stopTimer = useCallback(()=>{clearInterval(timerRef.current);setTimerRunning(false)},[])
+  const stopTimer = useCallback(()=>{
+    clearInterval(timerRef.current);setTimerRunning(false)
+    if(starConnected)starTimerStop(starIP).catch(()=>{})
+  },[starConnected,starIP])
 
   // Attivazione effettiva dello stage ("go") — definita DOPO startTimer per evitare TDZ
   const startStage = useCallback(()=>{
@@ -1960,6 +1995,29 @@ export default function App(){
               )}
             </div>
             {bleError&&<div style={{fontSize:8,color:AMB,marginTop:10}}>{bleError}</div>}
+          </div>
+          <div className="card">
+            <div className="lbl" style={{marginBottom:8}}>STAR WEARABLE (WiFi)</div>
+            <div style={{fontSize:8,color:"rgba(224,224,224,.5)",marginBottom:8}}>
+              Collega il telefono al WiFi "STAR-Ballistics" (pass: ballistic1), poi premi Connetti.
+              Funziona solo se VEGA è servita via HTTP (es. npm run dev) — HTTPS blocca la chiamata locale.
+            </div>
+            <input value={starIP} onChange={e=>setStarIP(e.target.value)}
+              placeholder="192.168.4.1"
+              style={{width:"100%",padding:"8px",marginBottom:8,background:"rgba(0,0,0,.3)",
+                border:`1px solid ${starConnected?CYN:"rgba(255,255,255,.2)"}`,borderRadius:6,
+                color:"#fff",fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}/>
+            <div style={{display:"flex",gap:8,alignItems:"center"}}>
+              <button className="btn-prim" style={{fontSize:11,padding:"10px 20px",flex:1}}
+                disabled={starBusy}
+                onClick={starConnected?disconnectStar:connectStar}>
+                {starBusy?"...":starConnected?"DISCONNETTI":"CONNETTI"}
+              </button>
+              <span style={{fontSize:9,color:starConnected?CYN:RED,fontFamily:"'IBM Plex Mono',monospace"}}>
+                {starConnected?"◉ LIVE":"○ OFF"}
+              </span>
+            </div>
+            {starError&&<div style={{fontSize:8,color:AMB,marginTop:10}}>{starError}</div>}
           </div>
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>ATMOSFERA</div>
