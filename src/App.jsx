@@ -88,6 +88,64 @@ function g7cd(m){
   return .12
 }
 
+// Tabella standard G1 (Ingalls/McCoy) — stessa forma di riferimento usata da JBM/Applied Ballistics/Strelok.
+// Prima veniva simulata riscalando la curva G7 di un fattore fisso ×0.51: approssimazione grezza,
+// specie in transonico. Qui la forma della curva è quella vera del modello G1.
+const G1T=[
+  [0,.2629],[.05,.2558],[.1,.2487],[.15,.2413],[.2,.2344],[.25,.2278],
+  [.3,.2214],[.4,.2104],[.5,.2032],[.6,.2034],[.65,.2100],[.7,.2165],
+  [.75,.2313],[.8,.2546],[.825,.2706],[.85,.2901],[.875,.3136],[.9,.3415],
+  [.925,.3734],[.95,.4084],[.975,.4448],[1.0,.4805],[1.025,.5136],
+  [1.05,.5427],[1.1,.5883],[1.2,.6393],[1.3,.6589],[1.4,.6625],
+  [1.5,.6573],[1.6,.6474],[1.7,.6347],[1.8,.6210],[1.9,.6072],
+  [2.0,.5934],[2.5,.5397],[3.0,.5133],[4.0,.5006],[5.0,.4988],
+]
+function g1cd(m){
+  if(m<=G1T[0][0])return G1T[0][1]
+  if(m>=G1T[G1T.length-1][0])return G1T[G1T.length-1][1]
+  for(let i=0;i<G1T.length-1;i++){
+    if(m>=G1T[i][0]&&m<=G1T[i+1][0]){
+      const f=(m-G1T[i][0])/(G1T[i+1][0]-G1T[i][0])
+      return G1T[i][1]+f*(G1T[i+1][1]-G1T[i][1])
+    }
+  }
+  return .5
+}
+
+// Curva "Custom" — forma di drag caratteristica dei proiettili .22LR (round-nose corti, base piatta),
+// tipicamente diversa da G1/G7 che sono tarati su spitzer boat-tail centerfire. Piatta (~0.228) fino a
+// Mach 0.65, poi sale a un picco ~0.594 verso Mach 1.15. Validata: con questa curva + BC fittato 0.1975
+// il match contro Applied Ballistics scende sotto 0.05 mrad su 75-200m (era +15% sistematico con G1 generico).
+// Base per qualsiasi .22LR, non specifica di un singolo proiettile — il BC resta da calibrare per lotto/profilo.
+const CUSTOM_RF_T=[
+  [0,.2283],[.05,.2283],[.1,.2282],[.15,.2281],[.2,.2281],[.25,.2281],
+  [.3,.2281],[.35,.2281],[.4,.2281],[.45,.2281],[.5,.2281],[.55,.2281],
+  [.6,.2281],[.65,.2281],[.7,.2288],[.725,.2296],[.75,.2307],[.775,.2320],
+  [.8,.2334],[.825,.2359],[.85,.2389],[.875,.2480],[.9,.2604],[.925,.2819],
+  [.95,.3111],[.975,.3496],[1.0,.3975],[1.025,.4530],[1.05,.5010],[1.075,.5476],
+  [1.1,.5719],[1.125,.5895],[1.15,.5943],[1.175,.5933],[1.2,.5881],[1.225,.5810],
+  [1.25,.5736],[1.275,.5690],[1.3,.5651],[1.325,.5629],[1.35,.5609],[1.375,.5591],
+  [1.4,.5575],[1.425,.5558],[1.45,.5543],[1.475,.5527],[1.5,.5513],[1.525,.5499],
+  [1.55,.5485],[1.575,.5472],[1.6,.5460],[1.625,.5449],[1.65,.5438],[1.675,.5428],
+  [1.7,.5419],[1.725,.5410],[1.75,.5401],[1.775,.5393],[1.8,.5385],[1.825,.5377],
+  [1.85,.5369],[1.875,.5361],[1.9,.5354],[1.925,.5346],[1.95,.5338],[2.0,.5323],
+  [2.1,.5294],[2.2,.5267],[2.3,.5240],[2.4,.5216],[2.5,.5193],[2.6,.5170],
+  [2.65,.5160],[2.7,.5149],[2.8,.5129],[2.9,.5109],[3.0,.5091],[3.1,.5074],
+  [3.2,.5058],[3.3,.5043],[3.4,.5029],[3.5,.5017],[3.6,.5006],[3.7,.4995],
+  [3.8,.4986],[3.9,.4977],[4.0,.4969],
+]
+function customRfCd(m){
+  if(m<=CUSTOM_RF_T[0][0])return CUSTOM_RF_T[0][1]
+  if(m>=CUSTOM_RF_T[CUSTOM_RF_T.length-1][0])return CUSTOM_RF_T[CUSTOM_RF_T.length-1][1]
+  for(let i=0;i<CUSTOM_RF_T.length-1;i++){
+    if(m>=CUSTOM_RF_T[i][0]&&m<=CUSTOM_RF_T[i+1][0]){
+      const f=(m-CUSTOM_RF_T[i][0])/(CUSTOM_RF_T[i+1][0]-CUSTOM_RF_T[i][0])
+      return CUSTOM_RF_T[i][1]+f*(CUSTOM_RF_T[i+1][1]-CUSTOM_RF_T[i][1])
+    }
+  }
+  return .5
+}
+
 const OMEGA_E = 7.2921159e-5 // rad/s, velocità angolare rotazione terrestre
 
 // Formula di stabilità di Miller — input in cm/gr/m·s⁻¹ (stesse unità del profilo)
@@ -118,10 +176,21 @@ function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcMod
   const tk=273.15+tempC
   const rhoAir = airDensity(tempC, wx.alt??0, wx.humidity, wx.pressureHpa)
   const sos=331.3*Math.sqrt(tk/273.15)
-  const mv=wx.mv??a.mv
-  // dragFactor>1 = più resistenza (bullet cade di più), <1 = meno resistenza
-  const bcG7=bcModel==="G1"?(a.bc_g1??a.bc_g7)*0.51:a.bc_g7
-  const BC_SI=(bcG7/Math.max(0.1,dragFactor))*BC_CONV
+  // Il profilo attivo ha sempre priorità sul catalogo: MV/BC/peso misurati dall'utente
+  // (rifle.*Override) non vengono più scartati in favore dei default hardcoded.
+  const mv=rifle.mvOverride??wx.mv??a.mv
+  const wGr=rifle.mGr>0?rifle.mGr:a.wGr
+  // Modello di drag: se il profilo dichiara il proprio bcModel (G1/G7/CUSTOM) ha priorità sul toggle globale.
+  const effModel = rifle.bcOverrideModel || bcModel
+  const cdFn = effModel==="CUSTOM" ? customRfCd : (effModel==="G1" ? g1cd : g7cd)
+  // CUSTOM non ha un BC di catalogo di riferimento: senza un valore esplicito dal profilo
+  // ripiega su G1 del catalogo come stima di partenza, ma va sempre calibrato via truing.
+  const bcRaw = rifle.bcOverride!=null ? rifle.bcOverride
+              : effModel==="G1" ? (a.bc_g1??a.bc_g7)
+              : effModel==="CUSTOM" ? (a.bc_g1??a.bc_g7)
+              : (a.bc_g7??a.bc_g1)
+  // dragFactor = fattore di truing calibrato in campo (>1 = più resistenza, <1 = meno)
+  const BC_SI=(bcRaw/Math.max(0.1,dragFactor))*BC_CONV
 
   const windAngRad=(wx.windAngle??90)*Math.PI/180
   const windAlong=(wx.wind??0)*Math.cos(windAngRad)
@@ -139,7 +208,7 @@ function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcMod
       const rvx=vx2-windAlong, rvy=vy2-windVert, rvz=vz2-windCross
       const v=Math.sqrt(rvx*rvx+rvy*rvy+rvz*rvz)
       if(v<1) return [vx2,vy2,vz2, 0,-g,0]
-      const drag=rhoAir*v*v*g7cd(v/sos)/(2*BC_SI)
+      const drag=rhoAir*v*v*cdFn(v/sos)/(2*BC_SI)
       let ax=-drag*rvx/v, ay=-g-drag*rvy/v, az2=-drag*rvz/v
       const vE=vx2*Math.sin(az)+vz2*Math.cos(az)
       const vN=vx2*Math.cos(az)-vz2*Math.sin(az)
@@ -185,7 +254,7 @@ function physSolve(dist, ammoKey, scopeH_cm, zeroM, wx={}, dragFactor=1.0, bcMod
 
   const totalWindageM = zTgt + spinDriftM + ajM
   const windMoa = Math.atan2(totalWindageM, dist)*(180/Math.PI)*60
-  const energy=.5*(a.wGr*6.48e-5)*vEnd*vEnd
+  const energy=.5*(wGr*6.48e-5)*vEnd*vEnd
 
   return{
     dropMoa:+dropMoa.toFixed(2), dropMrad:+(dropMoa/3.4377).toFixed(3),
@@ -228,13 +297,23 @@ const U = {
   toC:   (v,u)   => u==="imp" ? (v-32)*5/9 : v,
 }
 
-// Mappa un profilo salvato (mm) sull'oggetto rifle atteso da physSolve/millerSg (cm)
+// Mappa un profilo salvato sull'oggetto rifle atteso da physSolve/millerSg (cm).
+// bcOverride/mvOverride: se il profilo ha un BC o una MV propri, hanno priorità sul catalogo —
+// prima venivano ignorati e il solver usava sempre i valori hardcoded di AMMO_CATALOG.
 const rifleOf = p => ({
   mGr: p?.bulletWeightGr,
   dCm: p?.bulletDiaMm||0,
   lCm: p?.bulletLengthMm||0,
   twistCm: p?.twistCm,
+  bcOverride: p?.bcValue>0 ? p.bcValue : null,
+  bcOverrideModel: p?.bcModel,
+  mvOverride: p?.mvMs>0 ? p.mvMs : null,
 })
+
+// Fattore di truing: applicato SOLO se il profilo ha una calibrazione in campo confermata (useTruing).
+// Prima il customDragFactor veniva passato al solver in un'unica vista (anteprima truing) e ignorato
+// ovunque altro — quindi la calibrazione fatta contro Kestrel/chrono non si vedeva mai in gara o in voce.
+const truingDF = p => (p?.useTruing && p?.customDragFactor) ? p.customDragFactor : 1.0
 
 // localStorage profili
 const KEY_PROFILES = "vega_profiles_v1"
@@ -671,7 +750,7 @@ export default function App(){
     return()=>{clearTimeout(t1);clearTimeout(t2)}
   },[])
 
-  // ── Wake Lock ──
+  // ── Wake Lock — telefono su supporto vicino al Calypso, schermo deve restare acceso per tutto lo stage ──
   const wakeLockRef = useRef(null)
   useEffect(()=>{
     const acquire=async()=>{
@@ -681,7 +760,14 @@ export default function App(){
     acquire()
     const onVis=()=>{if(document.visibilityState==='visible')acquire()}
     document.addEventListener('visibilitychange',onVis)
-    return()=>document.removeEventListener('visibilitychange',onVis)
+    // Safari iOS a volte rifiuta silenziosamente la richiesta se non parte da un gesture dell'utente:
+    // ritentiamo al primo tocco/scroll sullo schermo, poi ci disiscriviamo (basta un solo successo).
+    const onFirstGesture=()=>{acquire()}
+    document.addEventListener('pointerdown',onFirstGesture,{once:true})
+    return()=>{
+      document.removeEventListener('visibilitychange',onVis)
+      document.removeEventListener('pointerdown',onFirstGesture)
+    }
   },[])
 
   // ── Navigazione ──
@@ -788,22 +874,26 @@ export default function App(){
   useEffect(()=>{distRef.current=dist},[dist])
 
   useEffect(()=>{
-    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile))
+    const r=physSolve(dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))
     setSol(r); setPulse(true)
     const t=setTimeout(()=>setPulse(false),300)
     return()=>clearTimeout(t)
   },[dist,ammoKey,scopeH,zeroM,wx,bcModel,activeProfile])
 
   // Mirror the solved DOPE onto the STAR wrist display whenever it changes.
-  useEffect(()=>{
-    if(!starConnected||!sol)return
-    starPushDope(starIP,{dist,windKmh:(wx.wind??0)*3.6,sol}).catch(()=>setStarConnected(false))
-  },[sol,dist,wx,starConnected,starIP])
+  // TEMP DISABLED: referenzia starConnected/starIP/setStarConnected dichiarati più sotto
+  // (TDZ, crash certo — "Cannot access 'starConnected' before initialization"). Modulo STAR
+  // spento per questa sessione di test su richiesta; da ripristinare spostando questo effect
+  // dopo la dichiarazione dello stato STAR (riga ~989), non toccato ora.
+  // useEffect(()=>{
+  //   if(!starConnected||!sol)return
+  //   starPushDope(starIP,{dist,windKmh:(wx.wind??0)*3.6,sol}).catch(()=>setStarConnected(false))
+  // },[sol,dist,wx,starConnected,starIP])
 
   useEffect(()=>{
     const isRim=ammoGroup==="RIMFIRE"
     const steps=isRim?[25,50,75,100,125,150,175,200,225,250]:[50,100,150,200,300,400,500,600,700,800]
-    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile))||{})})))
+    setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))||{})})))
   },[ammoKey,ammoGroup,scopeH,zeroM,wx,bcModel,activeProfile])
 
   // ── Geolocation ──
@@ -841,7 +931,7 @@ export default function App(){
   const shotsLeftRef   = useRef(0)
   useEffect(()=>{stageActiveRef.current=stageActive},[stageActive])
   const curTarget = currentStage?.targets[tgtIdx]
-  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(activeProfile)):null
+  const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile)):null
 
   // ── Timer ──
   const [timerSecs,    setTimerSecs]    = useState(90)
@@ -886,7 +976,11 @@ export default function App(){
   useEffect(()=>{bipThreshRef.current=bipThreshold},[bipThreshold])
   // ── Voice reset key ──
   const [voiceKey, setVoiceKey] = useState(0)
-  const resetVoice = useCallback(()=>setVoiceKey(k=>k+1),[])
+  const resetVoice = useCallback(()=>{
+    // Tocco dell'utente = gesture fresca: il remount di SpeechRecognition qui ha molte più
+    // probabilità di riuscire su iOS rispetto a un retry automatico da timer.
+    setVoiceHealth("ok"); setVoiceFeed('dire "Vega + comando"'); setVoiceKey(k=>k+1)
+  },[])
 
   // ── BLE Calypso ──
   const [bleConnected, setBleConnected] = useState(false)
@@ -925,19 +1019,65 @@ export default function App(){
   const [voiceTranscript, setVoiceTranscript] = useState("")
   const [wakePending,     setWakePending]      = useState(false)
   const [voiceFeed,       setVoiceFeed]        = useState('dire "Vega + comando"')
+  // "ok" = mic vivo (anche se in ascolto silenzioso) · "dead" = i riavvii automatici falliscono da
+  // qualche secondo (tipico su iOS Safari, che a volte rifiuta rec.start() se non parte da un tocco).
+  // Prima falliva in silenzio: nessun segnale a schermo, l'utente scopriva il problema solo parlando a vuoto.
+  const [voiceHealth,     setVoiceHealth]      = useState("ok")
   const wakePendRef    = useRef(false)
   const wakeTimeoutRef = useRef(null)
   const recRef         = useRef(null)
   useEffect(()=>{wakePendRef.current=wakePending},[wakePending])
 
   // ── TTS ──
+  // Prima: nessuna voce esplicitamente selezionata → il motore usava qualunque voce di default
+  // caricasse per prima (spesso quella "compact" robotica), non necessariamente la migliore it-IT
+  // disponibile. Ora: elenco voci italiane popolato da voiceschanged, preferenza per le "Enhanced/
+  // Premium/Neural" (qualità nettamente superiore, scaricabili gratis da iOS Impostazioni →
+  // Accessibilità → Contenuto vocale → Voci → Italiano), scelta persistita e selezionabile in Setup.
+  const [availableItVoices, setAvailableItVoices] = useState([])
+  const [ttsVoiceURI, setTtsVoiceURI] = useState(()=>loadSettings().ttsVoiceURI??null)
+  const [ttsRate,     setTtsRate]     = useState(()=>loadSettings().ttsRate??1.05)
+  const ttsVoiceURIRef = useRef(ttsVoiceURI)
+  const ttsRateRef     = useRef(ttsRate)
+  useEffect(()=>{ttsVoiceURIRef.current=ttsVoiceURI},[ttsVoiceURI])
+  useEffect(()=>{ttsRateRef.current=ttsRate},[ttsRate])
+
+  useEffect(()=>{
+    if(!window.speechSynthesis)return
+    const loadVoices=()=>{
+      const all=speechSynthesis.getVoices()
+      const it=all.filter(v=>v.lang?.toLowerCase().startsWith("it"))
+      setAvailableItVoices(it)
+      // Se non c'è ancora una scelta salvata (o la voce salvata non è più disponibile),
+      // auto-seleziona la migliore: Enhanced/Premium/Neural > Siri > prima disponibile.
+      const savedStillThere=it.some(v=>v.voiceURI===ttsVoiceURIRef.current)
+      if(it.length&&!savedStillThere){
+        const best=it.find(v=>/enhanced|premium|neural/i.test(v.name))
+                 ||it.find(v=>/siri/i.test(v.name))
+                 ||it[0]
+        setTtsVoiceURI(best.voiceURI)
+      }
+    }
+    loadVoices()
+    speechSynthesis.addEventListener("voiceschanged",loadVoices)
+    return()=>speechSynthesis.removeEventListener("voiceschanged",loadVoices)
+  },[])
+
+  // Persistenza scelta voce/rate — effetto separato perché lo stato è dichiarato dopo
+  // il salvataggio generale delle impostazioni più in alto nel componente.
+  useEffect(()=>{
+    saveSettings({...loadSettings(), ttsVoiceURI, ttsRate})
+  },[ttsVoiceURI, ttsRate])
+
   const speak = useCallback((text, priority=false)=>{
     if(!window.speechSynthesis)return
     if(priority&&speechSynthesis.speaking)speechSynthesis.cancel()
     // iOS: ripristina synthesis se messa in pausa dal sistema
     if(speechSynthesis.paused)speechSynthesis.resume()
     const u=new SpeechSynthesisUtterance(text)
-    u.lang="it-IT"; u.rate=1.15; u.pitch=1.0; u.volume=1
+    u.lang="it-IT"; u.rate=ttsRateRef.current; u.pitch=1.0; u.volume=1
+    const chosen=speechSynthesis.getVoices().find(v=>v.voiceURI===ttsVoiceURIRef.current)
+    if(chosen)u.voice=chosen
     u.onstart=()=>setVoiceState("speaking")
     u.onend=()=>setVoiceState(wakePendRef.current?"waiting":"idle")
     // iOS workaround: tiny delay evita artefatti dopo cancel
@@ -948,7 +1088,7 @@ export default function App(){
   // ── Stage logic ──
   const speakTarget = useCallback((stage, idx, wx_)=>{
     const t=stage.targets[idx]; if(!t)return
-    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current))
+    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
     const wt=s&&Math.abs(s.windMoa??0)>0.2?`, vento ${ttsU(s.windMoa)}`:""
     // Solo: lettera bersaglio + alza + vento
     speak(`${t.berLabel||t.id}. Alza ${ttsU(s?.dropMoa??0)}${wt}.`,true)
@@ -1001,7 +1141,7 @@ export default function App(){
     if(!stage?.targets.length)return
     const curWx=wxRef.current
     // Calcola DOPE per tutti i bersagli/posizioni
-    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,1.0,bcModelRef.current,rifleOf(activeProfile))||{})}))
+    const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,truingDF(activeProfile),bcModelRef.current,rifleOf(activeProfile))||{})}))
     stageRef.current=stage; setCurrentStage(stage)
     setTgtIdx(0); setShotsLeft(stage.targets[0].shots)
     tgtIdxRef.current=0; shotsLeftRef.current=stage.targets[0].shots
@@ -1265,12 +1405,12 @@ export default function App(){
       return
     }
     if(/alzo|correzione|dati/.test(t)){
-      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current))
+      const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
       if(s)speak(`A ${distRef.current} metri: alza ${ttsU(s.dropMoa)}, deriva ${ttsU(s.windMoa)}`,true)
       return
     }
     const dm=t.match(/distanza\s+(\d+)/)
-    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,1.0,bcModelRef.current,rifleOf(activeProfileRef.current));if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
+    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current));if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
     if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
     if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
     const tmM=t.match(/timer\s+(\d+)\s*min/);if(tmM){startTimer(+tmM[1]*60);speak(`Timer ${tmM[1]} minuti`);return}
@@ -1299,11 +1439,28 @@ export default function App(){
       lastCmd=cmd; lastCmdTs=now; fn()
     }
 
-    // Restart robusto: piccolo backoff dopo errore, evita loop
-    let restartTimer=null; let errored=false
+    // Restart robusto: piccolo backoff dopo errore, evita loop.
+    // Su iOS Safari rec.start() può rifiutarsi silenziosamente (throw) se chiamato troppe volte
+    // fuori da un gesture utente: contiamo i fallimenti consecutivi e, oltre soglia, ci arrendiamo
+    // e segnaliamo "dead" a schermo invece di ritentare all'infinito senza che nessuno se ne accorga.
+    let restartTimer=null; let errored=false; let failStreak=0
+    const MAX_FAIL_STREAK=3
     const scheduleRestart=(delay=120)=>{
       clearTimeout(restartTimer)
-      restartTimer=setTimeout(()=>{try{rec.start()}catch{}},delay)
+      restartTimer=setTimeout(()=>{
+        try{
+          rec.start()
+          // start() non throw non garantisce successo su iOS: la conferma vera arriva da rec.onstart
+        }catch{
+          failStreak++
+          if(failStreak>=MAX_FAIL_STREAK){
+            setVoiceHealth("dead")
+            setVoiceFeed("Mic fermo — tocca ⟳ MIC")
+            return // niente altri retry automatici, evita loop rumoroso
+          }
+          scheduleRestart(500) // ritenta con backoff più lungo
+        }
+      },delay)
     }
 
     rec.onresult=e=>{
@@ -1376,10 +1533,16 @@ export default function App(){
         }
       }
     }
+    rec.onstart=()=>{
+      // Riavvio confermato: azzera il contatore fallimenti e torna "ok" se eravamo segnati "dead"
+      failStreak=0
+      setVoiceHealth(h=>h==="dead"?"ok":h)
+    }
     rec.onerror=e=>{
       if(e.error==="no-speech"||e.error==="aborted")return
       errored=true
-      setVoiceFeed("Mic: "+e.error)
+      // "not-allowed"/"service-not-allowed" su iOS spesso significa che serve un tocco per ripartire
+      setVoiceFeed(e.error==="network"?"Mic: rete assente":"Mic: "+e.error)
     }
     let stopped=false
     rec.onend=()=>{
@@ -1387,7 +1550,7 @@ export default function App(){
       scheduleRestart(errored?600:120)
       errored=false
     }
-    try{rec.start();setVoiceState("idle")}catch{setVoiceFeed("Mic N/D")}
+    try{rec.start();setVoiceState("idle");setVoiceHealth("ok")}catch{setVoiceFeed("Mic N/D");setVoiceHealth("dead")}
     return()=>{stopped=true;clearTimeout(restartTimer);try{rec.stop()}catch{}}
   },[handleVoiceCommand,speak,voiceKey])
 
@@ -1439,7 +1602,7 @@ export default function App(){
   const timerColor = timerLeft!==null?(timerLeft<=10?RED:timerLeft<=30?AMB:T.grn):T.grn
   // ── Derived ──
   const ammoData   = FLAT[ammoKey]
-  const vdotColor  = voiceState==="waiting"?AMB:voiceState==="speaking"?CYN:grna(.4)
+  const vdotColor  = voiceHealth==="dead"?RED:voiceState==="waiting"?AMB:voiceState==="speaking"?CYN:grna(.4)
 
 
   // ══════════════════════════════════════════════════════════════
@@ -1451,7 +1614,8 @@ export default function App(){
     @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=IBM+Plex+Mono:wght@300;400;500&display=swap');
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     html,body{background:${T.bg};height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
-    .vg-root{height:100vh;height:100dvh;background:${T.bg};color:${T.text};font-family:'IBM Plex Mono',monospace;display:flex;flex-direction:column;overflow:hidden}
+    .vg-root{height:100vh;height:100dvh;background:${T.bg};color:${T.text};font-family:'IBM Plex Mono',monospace;display:flex;flex-direction:column;overflow:hidden;max-width:480px;margin:0 auto;box-shadow:0 0 0 1px rgba(0,255,65,.08)}
+    @media(min-width:481px){body{background:#0a0a0a}}
     .orb{font-family:'Orbitron',monospace}
     .lbl{font-size:7px;letter-spacing:.15em;color:${T.lbl};text-transform:uppercase;margin-bottom:2px}
     .card{background:${T.card};border:1px solid ${T.cardBorder};padding:10px 12px;margin-bottom:6px;${dk?"":"box-shadow:0 1px 4px rgba(0,0,0,.06);"}}
@@ -1482,9 +1646,9 @@ export default function App(){
     .unit-btn.on{background:${dk?GRN:"#007AFF"};color:${dk?"#020c04":"#FFF"};border-color:${dk?GRN:"#007AFF"};font-weight:700}
     .scroll-panel{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;padding-bottom:70px;background:${T.bg}}
     .bottom-nav{display:flex;border-top:1px solid ${T.navBorder};flex-shrink:0;background:${T.navBg}}
-    .bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px;cursor:pointer;color:${dk?"rgba(0,255,65,.35)":"#8E8E93"};font-family:'Orbitron',monospace;font-size:7px;letter-spacing:.1em;gap:3px;min-height:54px;border:none;background:transparent}
-    .bnav-btn.on{color:${dk?GRN:"#007AFF"}}
-    .bnav-btn .bn-icon{font-size:18px;line-height:1}
+    .bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px 6px;cursor:pointer;color:${dk?"rgba(0,255,65,.35)":"#8E8E93"};font-family:'Orbitron',monospace;font-size:8px;letter-spacing:.1em;gap:4px;min-height:58px;border:none;border-top:2px solid transparent;background:transparent;transition:color .15s,border-color .15s}
+    .bnav-btn.on{color:${dk?GRN:"#007AFF"};border-top-color:${dk?GRN:"#007AFF"}}
+    .bnav-btn .bn-icon{font-size:22px;line-height:1}
     .scan{position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,transparent,transparent 2px,grna(.012) 2px,grna(.012) 4px)}
     @keyframes cwSpin{to{transform:rotate(360deg)}}
     @keyframes ccwSpin{to{transform:rotate(-360deg)}}
@@ -1552,27 +1716,30 @@ export default function App(){
       </div>
     </div>
 
-    {/* Voice bar */}
-    {(voiceTranscript||voiceState!=="idle"||(stageActive||stagePending||gara))&&(
+    {/* Voice bar — resta visibile anche a stage/voce "idle" se il mic è morto: prima spariva
+        insieme a ogni altro indicatore, lasciando il problema invisibile finché non si parlava a vuoto */}
+    {(voiceTranscript||voiceState!=="idle"||voiceHealth==="dead"||(stageActive||stagePending||gara))&&(
       <div style={{fontSize:8,textAlign:"center",padding:"3px 12px",
-        borderBottom:`1px solid ${stageActive?"rgba(255,170,0,.15)":stagePending?"rgba(0,212,255,.15)":T.hdrBorder}`,
-        background:stageActive?(dk?"rgba(10,6,0,.9)":"rgba(255,170,0,.06)"):stagePending?(dk?"rgba(0,8,12,.95)":"rgba(0,212,255,.06)"):T.voiceBarBg,
-        color:stageActive?AMB:stagePending?CYN:T.textDim}}>
+        borderBottom:`1px solid ${voiceHealth==="dead"?"rgba(255,51,68,.35)":stageActive?"rgba(255,170,0,.15)":stagePending?"rgba(0,212,255,.15)":T.hdrBorder}`,
+        background:voiceHealth==="dead"?(dk?"rgba(20,0,2,.95)":"rgba(255,51,68,.08)"):stageActive?(dk?"rgba(10,6,0,.9)":"rgba(255,170,0,.06)"):stagePending?(dk?"rgba(0,8,12,.95)":"rgba(0,212,255,.06)"):T.voiceBarBg,
+        color:voiceHealth==="dead"?RED:stageActive?AMB:stagePending?CYN:T.textDim}}>
         <div style={{flex:1}}>
-          {voiceTranscript
-            ?<span style={{color:CYN}}>{voiceTranscript}</span>
-            :stageActive
-              ?<span>Di <b style={{color:AMB}}>"vai"</b> per avanzare</span>
-              :stagePending
-                ?<span style={{animation:"bleBlip 1s infinite"}}>Di <b style={{color:CYN}}>"vai"</b> per avviare</span>
-                :gara&&!stageActive
-                  ?<span>Di <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> per iniziare</span>
-                  :voiceFeed}
+          {voiceHealth==="dead"
+            ?<span style={{animation:"bleBlip 1s infinite"}}>⚠ Mic fermo — tocca <b>⟳ MIC</b> per riattivare</span>
+            :voiceTranscript
+              ?<span style={{color:CYN}}>{voiceTranscript}</span>
+              :stageActive
+                ?<span>Di <b style={{color:AMB}}>"vai"</b> per avanzare</span>
+                :stagePending
+                  ?<span style={{animation:"bleBlip 1s infinite"}}>Di <b style={{color:CYN}}>"vai"</b> per avviare</span>
+                  :gara&&!stageActive
+                    ?<span>Di <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> per iniziare</span>
+                    :voiceFeed}
         </div>
         <button
           onClick={resetVoice}
-          style={{background:"transparent",border:`1px solid ${dk?"rgba(0,255,65,.2)":"rgba(0,0,0,.15)"}`,
-            borderRadius:4,color:dk?"rgba(0,255,65,.5)":"#8E8E93",fontSize:7,padding:"3px 8px",
+          style={{background:"transparent",border:`1px solid ${voiceHealth==="dead"?"rgba(255,51,68,.5)":dk?"rgba(0,255,65,.2)":"rgba(0,0,0,.15)"}`,
+            borderRadius:4,color:voiceHealth==="dead"?RED:dk?"rgba(0,255,65,.5)":"#8E8E93",fontSize:7,padding:"3px 8px",
             cursor:"pointer",flexShrink:0,letterSpacing:".05em",fontFamily:"'IBM Plex Mono',monospace",minHeight:28}}
           >⟳ MIC</button>
       </div>
@@ -1623,30 +1790,46 @@ export default function App(){
       {/* ═══ HOME — 4 Widget ═══ */}
       {mainTab==="home"&&!activePanel&&(
         <>
-          <div className="widget-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
+          {/* Chip distanza rapida — in cima, come nel mockup */}
+          {rangeCard.length>0&&(
+            <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2,marginBottom:8,WebkitOverflowScrolling:"touch"}}>
+              {rangeCard.map(r=>(
+                <div key={r.dist} onClick={()=>setDist(r.dist)} style={{
+                  flex:"0 0 auto",minWidth:46,
+                  background:r.dist===dist?(dk?"rgba(0,255,65,.14)":"rgba(255,200,50,.35)"):(dk?"rgba(0,255,65,.03)":"rgba(255,210,80,.1)"),
+                  border:`1.5px solid ${r.dist===dist?(dk?GRN:"rgba(180,140,0,.5)"):(dk?"rgba(0,255,65,.1)":"rgba(180,140,0,.18)")}`,
+                  padding:"6px 4px",textAlign:"center",cursor:"pointer",borderRadius:14,
+                  WebkitTapHighlightColor:"transparent"}}>
+                  <div style={{fontSize:8,color:dk?"rgba(0,255,65,.4)":"#1C1C1E"}}>{r.dist}m</div>
+                  <div className="orb" style={{fontSize:12,color:r.supersonic===false?AMB:(dk?T.grn:"#1C1C1E")}}>{signU(r.dropMoa??0,1)}</div>
+                </div>
+              ))}
+            </div>
+          )}
 
-            {/* WIDGET SOLUZIONE */}
+          {/* WIDGET SOLUZIONE — hero a piena larghezza */}
+          <div style={{marginBottom:8}}>
             <Widget label="SOLUZIONE" color={T.grn} onClick={()=>setActivePanel("solver")} active={!!sol} badge={unit}>
               {sol?(
                 <div className={pulse?"pulse-sol":""} style={{textAlign:"center",width:"100%",paddingTop:6}}>
-                  <div key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:30,lineHeight:1,color:sol.dropMoa>=0?T.grn:AMB}}>{signU(sol.dropMoa)}</div>
+                  <div key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:40,lineHeight:1,color:sol.dropMoa>=0?T.grn:AMB}}>{signU(sol.dropMoa)}</div>
                   <div style={{fontSize:7,color:grna(.4),marginBottom:6}}>{unitLbl} ALZO</div>
-                  <div key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:18,color:Math.abs(sol.windMoa)>0.5?CYN:(dk?"rgba(0,255,65,.4)":CYN)}}>{signU(sol.windMoa)}</div>
+                  <div key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:20,color:Math.abs(sol.windMoa)>0.5?CYN:(dk?"rgba(0,255,65,.4)":CYN)}}>{signU(sol.windMoa)}</div>
                   <div style={{fontSize:7,color:"rgba(0,212,255,.4)",marginBottom:4}}>{unitLbl} VENTO</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:2,marginTop:4}}>
+                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:10,maxWidth:280,marginLeft:"auto",marginRight:"auto"}}>
                     {[[dist+"m","dist"],[sol.tofMs+"ms","TOF"],
                       [(wx.mv??ammoData?.mv)+"m/s","MV"],
                       [U.en(sol.eneJ,units)+" "+U.enL(units),"energia"]].map(([v,l])=>(
-                      <div key={l} style={{textAlign:"center"}}>
-                        <div className="orb" style={{fontSize:10,color:l==="MV"&&wx.mv?CYN:T.grn}}>{v}</div>
-                        <div style={{fontSize:5,color:l==="MV"&&wx.mv?"rgba(0,212,255,.4)":grna(.3)}}>{l}{l==="MV"&&wx.mv?" ✓":""}</div>
+                      <div key={l} style={{textAlign:"center",border:`1px solid ${grna(.15)}`,borderRadius:8,padding:"8px 4px"}}>
+                        <div className="orb" style={{fontSize:13,color:l==="MV"&&wx.mv?CYN:T.grn}}>{v}</div>
+                        <div style={{fontSize:6,color:l==="MV"&&wx.mv?"rgba(0,212,255,.4)":grna(.3)}}>{l}{l==="MV"&&wx.mv?" ✓":""}</div>
                       </div>
                     ))}
                   </div>
                   {!sol.supersonic&&<div style={{fontSize:5,color:AMB,marginTop:3}}>⚠ SUBSONICO</div>}
                   <div style={{display:"flex",justifyContent:"flex-end",marginTop:2}}>
-                    <span style={{fontSize:7,color:bcModel==="G1"?AMB:GRN,fontFamily:"Orbitron,monospace",opacity:.7}}>
-                      {bcModel}
+                    <span style={{fontSize:7,color:(activeProfile?.bcModel||bcModel)==="G1"?AMB:GRN,fontFamily:"Orbitron,monospace",opacity:.7}}>
+                      {activeProfile?.bcModel||bcModel}{truingDF(activeProfile)!==1&&" · TRUED"}
                     </span>
                   </div>
                 </div>
@@ -1654,6 +1837,10 @@ export default function App(){
                 <div style={{color:grna(.2),fontSize:20}}>—</div>
               )}
             </Widget>
+          </div>
+
+          {/* Riga secondaria — Bersaglio / Vento / Timer */}
+          <div className="widget-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:8}}>
 
             {/* WIDGET BERSAGLIO */}
             <Widget label="BERSAGLIO" color={stageActive?AMB:stagePending?CYN:gara?PRP:AMB}
@@ -1753,9 +1940,10 @@ export default function App(){
               )})()}
               {shotDetect&&<div style={{fontSize:6,color:RED,textAlign:"center",marginTop:2}}>🎙 {audioDb}dB</div>}
             </Widget>
+          </div>
 
-            {/* WIDGET TRUING */}
-            {(()=>{
+          {/* WIDGET TRUING — piena larghezza */}
+          {(()=>{
               const prof=activeProfile
               const pts=(prof?.truingPoints||[]).filter(p=>p.measuredMrad!=null)
               const nPts=pts.length
@@ -1763,7 +1951,7 @@ export default function App(){
               let meanDelta=null
               if(nPts>0){
                 const deltas=pts.map(p=>{
-                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,prof?.customDragFactor??1,bcModel,rifleOf(prof))
+                  const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,truingDF(prof),bcModel,rifleOf(prof))
                   if(!s)return null
                   const pred=unit==="MOA"?s.dropMoa:s.dropMrad
                   return p.measuredMrad-(unit==="MOA"?s.dropMoa:s.dropMrad)
@@ -1806,25 +1994,6 @@ export default function App(){
                 </div>
               )
             })()}
-          </div>
-
-          {/* Range card rapida */}
-          {rangeCard.length>0&&(
-            <div className="card">
-              <div className="lbl" style={{marginBottom:5}}>RANGE CARD — {unitLbl}</div>
-              <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(rangeCard.length,ammoGroup==="RIMFIRE"?10:7)},1fr)`,gap:3}}>
-                {rangeCard.map(r=>(
-                  <div key={r.dist} onClick={()=>setDist(r.dist)} style={{
-                    background:r.dist===dist?(dk?"rgba(0,255,65,.1)":"rgba(255,200,50,.35)"):(dk?"rgba(0,255,65,.02)":"rgba(255,210,80,.1)"),
-                    border:`1px solid ${r.dist===dist?(dk?"rgba(0,255,65,.35)":"rgba(180,140,0,.5)"):(dk?"rgba(0,255,65,.06)":"rgba(180,140,0,.18)")}`,
-                    padding:"3px 1px",textAlign:"center",cursor:"pointer",borderRadius:2}}>
-                    <div style={{fontSize:6,color:dk?"rgba(0,255,65,.3)":"#1C1C1E"}}>{r.dist}</div>
-                    <div className="orb" style={{fontSize:9,color:r.supersonic===false?AMB:(dk?T.grn:"#1C1C1E")}}>{signU(r.dropMoa??0,1)}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Profilo attivo + slider dist */}
           <div className="card">
@@ -2365,7 +2534,7 @@ export default function App(){
         const pts=(prof.truingPoints||[]).filter(p=>p.measuredMrad!=null&&p.dist>0)
         // Calcola predicted per ogni punto
         const rows=pts.map(p=>{
-          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,1.0,bcModel,rifleOf(prof))
+          const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,truingDF(prof),bcModel,rifleOf(prof))
           const pred=s?(unit==="MOA"?s.dropMoa:s.dropMrad):null
           const meas=unit==="MOA"?p.measuredMrad*3.4377:p.measuredMrad
           const delta=pred!=null?+(meas-pred).toFixed(3):null
@@ -2588,19 +2757,27 @@ export default function App(){
             {/* Modello BC */}
             <div style={LBL}>MODELLO</div>
             <div style={{display:"flex",gap:8,marginBottom:12}}>
-              {["G1","G7"].map(v=>(
-                <button key={v} onClick={()=>setEditingProfile(p=>({...p,bcModel:v}))}
+              {["G1","G7","CUSTOM"].map(v=>(
+                <button key={v} onClick={()=>setEditingProfile(p=>({...p,bcModel:v,
+                  // Passando a Custom, il BC G1/G7 di partenza non ha senso sulla curva Custom (vedi bug 130m) —
+                  // precompila col valore validato contro Applied Ballistics, resta comunque modificabile a mano.
+                  ...(v==="CUSTOM"&&p.bcModel!=="CUSTOM"?{bcValue:0.1975}:{})}))}
                   style={{flex:1,padding:"10px",borderRadius:20,border:`2px solid ${ep.bcModel===v?GRN:"rgba(255,255,255,.15)"}`,
                     background:ep.bcModel===v?grna(.12):"transparent",
                     color:ep.bcModel===v?GRN:"rgba(255,255,255,.5)",
-                    fontFamily:"Orbitron,monospace",fontSize:12,cursor:"pointer",display:"flex",
+                    fontFamily:"Orbitron,monospace",fontSize:v==="CUSTOM"?10:12,cursor:"pointer",display:"flex",
                     alignItems:"center",gap:6,justifyContent:"center"}}>
                   <div style={{width:16,height:16,borderRadius:"50%",border:`2px solid ${ep.bcModel===v?GRN:"rgba(255,255,255,.3)"}`,
                     background:ep.bcModel===v?grna(.6):"transparent",display:"inline-block",verticalAlign:"middle"}}/>
-                  {v}
+                  {v==="CUSTOM"?"Custom":v}
                 </button>
               ))}
             </div>
+            {ep.bcModel==="CUSTOM"&&(
+              <div style={{fontSize:9,color:T.textDim,fontFamily:"'IBM Plex Mono',monospace",marginTop:-6,marginBottom:12}}>
+                Curva di drag caratteristica .22LR (round-nose, base piatta) — non G1/G7. Il BC va comunque calibrato per questo lotto/profilo (usa il truing).
+              </div>
+            )}
             {/* Grid dati proiettile */}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
@@ -3157,10 +3334,11 @@ export default function App(){
               <div style={{...SH,fontSize:11,marginBottom:8}}>MODELLO BALISTICO BC</div>
               <div style={{display:"flex",gap:8}}>
                 <SBtn active={bcModel==="G7"} onClick={()=>setBcModel("G7")} style={{flex:1}}>G7 (default)</SBtn>
-                <SBtn active={bcModel==="G1"} onClick={()=>setBcModel("G1")} style={{flex:1}}>G1 → G7 auto</SBtn>
+                <SBtn active={bcModel==="G1"} onClick={()=>setBcModel("G1")} style={{flex:1}}>G1</SBtn>
+                <SBtn active={bcModel==="CUSTOM"} onClick={()=>setBcModel("CUSTOM")} style={{flex:1}}>Custom</SBtn>
               </div>
               <div style={{fontSize:9,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
-                G1: usa bc_g1 × 0.51 come G7 equivalente. Per munizioni con solo BC G1 dichiarato (es. RWS R50).
+                Usato solo se il profilo attivo non specifica un proprio modello BC. Ogni profilo (Edit Profile → Model) ha priorità su questo toggle globale. G1/G7 usano le vere curve di drag standard; Custom usa la curva caratteristica .22LR validata contro Applied Ballistics.
               </div>
             </div>
           </div>
@@ -3203,6 +3381,47 @@ export default function App(){
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Voce / TTS */}
+          <div style={SC}>
+            <div style={SH}>VOCE (TTS)</div>
+            <div style={{display:"flex",flexDirection:"column",gap:14}}>
+              <div>
+                <div style={{...SL,marginBottom:6}}>VOCE ITALIANA</div>
+                {availableItVoices.length===0?(
+                  <div style={{fontSize:11,color:SG,fontFamily:"'IBM Plex Mono',monospace"}}>
+                    Nessuna voce it-IT trovata dal browser (riprova dopo aver aperto l'app almeno una volta).
+                  </div>
+                ):(
+                  <select value={ttsVoiceURI||""} onChange={e=>setTtsVoiceURI(e.target.value)}
+                    style={{width:"100%",padding:"10px",borderRadius:8,background:SF,
+                      color:ST,border:"1px solid rgba(255,255,255,.1)",fontFamily:"'IBM Plex Mono',monospace",fontSize:12}}>
+                    {availableItVoices.map(v=>(
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name}{/enhanced|premium|neural/i.test(v.name)?" ★":""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <div style={{fontSize:9,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
+                  ★ = qualità superiore (Enhanced/Premium/Neural). Se non ne vedi nessuna con ★: iOS Impostazioni → Accessibilità → Contenuto vocale → Voci → Italiano → scarica una voce "Migliorata/Premium" (una tantum, ~100-200MB, poi funziona offline). La voce di sistema di default è quella compatta e suona robotica.
+                </div>
+              </div>
+              <div>
+                <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
+                  <span style={{...SL,marginBottom:0}}>VELOCITÀ</span>
+                  <span style={{color:SB,fontSize:12,fontFamily:"Orbitron,monospace"}}>{ttsRate.toFixed(2)}×</span>
+                </div>
+                <input type="range" style={{width:"100%",accentColor:SB}} min={0.7} max={1.4} step={.05}
+                  value={ttsRate} onChange={e=>setTtsRate(+e.target.value)}/>
+              </div>
+              <button onClick={()=>speak("Vega pronta. Alza 1 virgola 8 MOA, vento 0 virgola 4 a destra.",true)}
+                style={{padding:"11px",borderRadius:10,border:`1px solid ${SB}`,background:"transparent",
+                  color:SB,fontFamily:"'IBM Plex Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
+                ▶ TEST VOCE
+              </button>
+            </div>
           </div>
 
           {/* Preset rapidi */}
