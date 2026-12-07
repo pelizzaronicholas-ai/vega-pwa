@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import vegaImg from '../public/vega.jpg'
 import { starPing, starPushDope, starTimerStart, starTimerStop, DEFAULT_IP as STAR_DEFAULT_IP } from './starDevice.js'
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
 // ═══════════════════════════════════════════════════════════════
-const GRN="#00ff41", AMB="#ffaa00", CYN="#00d4ff", RED="#ff3344", PRP="#cc44ff"
+const GRN="#c6d46a", AMB="#f0b429", CYN="#8fb8c4", RED="#ef6a52", PRP="#b9a0d4"
 let _GRN=GRN // aggiornato da App ad ogni render per i sub-componenti fuori da App
 let _dk=true  // dark mode flag per sub-componenti
-const _grna=(a)=>_dk?`rgba(0,255,65,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,.95)})`
+const _grna=(a)=>_dk?`rgba(198,212,106,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,.95)})`
 const BC_CONV = 703.07
 const CALYPSO_SERVICE = "0000fd00-0000-1000-8000-00805f9b34fb"
 const CALYPSO_WIND_CH = "0000fd01-0000-1000-8000-00805f9b34fb"
@@ -630,7 +629,7 @@ function WindRose({angle, setAngle}){
       })}
       <line x1={0} y1={0} x2={ax} y2={ay} stroke={CYN} strokeWidth={2} strokeLinecap="round"/>
       <circle cx={ax} cy={ay} r={4} fill={CYN}/>
-      <circle cx={0} cy={0} r={3} fill="rgba(0,212,255,.3)"/>
+      <circle cx={0} cy={0} r={3} fill="rgba(143,184,196,.3)"/>
     </svg>
   )
 }
@@ -640,8 +639,8 @@ function ShotDots({total, remaining}){
     <div style={{display:"flex",gap:5,justifyContent:"center",marginTop:4}}>
       {Array.from({length:total},(_,i)=>(
         <div key={i} style={{width:12,height:12,borderRadius:"50%",
-          background:i<remaining?AMB:"rgba(255,170,0,.1)",
-          border:`1px solid ${i<remaining?"rgba(255,170,0,.7)":"rgba(255,170,0,.2)"}`,
+          background:i<remaining?AMB:"rgba(240,180,41,.1)",
+          border:`1px solid ${i<remaining?"rgba(240,180,41,.7)":"rgba(240,180,41,.2)"}`,
           transition:"all .2s"}}/>
       ))}
     </div>
@@ -691,7 +690,7 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
             {mvList.map((v,i)=>(
               <div key={i} style={{display:"flex",gap:4,alignItems:"center",padding:"2px 7px",
                 background:_grna(.06),border:`1px solid _grna(.15)`,fontSize:9}}>
-                <span style={{fontFamily:"Orbitron,monospace"}}>{v}</span>
+                <span style={{fontFamily:"'Saira Stencil One',sans-serif"}}>{v}</span>
                 <span style={{cursor:"pointer",color:RED,fontSize:10,padding:"0 2px"}} onClick={()=>onRemove(i)}>×</span>
               </div>
             ))}
@@ -699,9 +698,9 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,marginBottom:8}}>
             {[["N",mvList.length,""],["MEDIA",avg?.toFixed(1),"m/s"],["SD",sd?.toFixed(1)??"—","m/s"]].map(([l,v,u])=>(
               <div key={l} style={{textAlign:"center",padding:"5px",background:_grna(.025),border:`1px solid _grna(.07)`}}>
-                <div style={{fontSize:7,color:_grna(.4),letterSpacing:".1em"}}>{l}</div>
-                <div style={{fontFamily:"Orbitron,monospace",fontSize:14,color:_GRN}}>{v}</div>
-                <div style={{fontSize:7,color:_grna(.3)}}>{u}</div>
+                <div style={{fontSize:10,color:_grna(.4),letterSpacing:".1em"}}>{l}</div>
+                <div style={{fontFamily:"'Saira Stencil One',sans-serif",fontSize:14,color:_GRN}}>{v}</div>
+                <div style={{fontSize:10,color:_grna(.3)}}>{u}</div>
               </div>
             ))}
           </div>
@@ -716,21 +715,20 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
 
 function Widget({label, color, onClick, children, badge, active}){
   return(
-    <div onClick={onClick} style={{
-      background:_grna(.025),
+    <div onClick={onClick} className={_dk?"brk-w":undefined} style={{
+      "--c":active?color:"#8d9a5b",
+      background:_dk?undefined:_grna(.025),
       border:`1px solid ${active?color+"66":_grna(.12)}`,
       padding:"10px 8px", cursor:"pointer",
       display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
       gap:3, position:"relative", minHeight:160,
       transition:"border-color .1s", userSelect:"none",
-      boxShadow:active?`0 0 14px ${color}22`:"none",
       WebkitTapHighlightColor:"transparent",
     }}>
-      <div style={{position:"absolute",top:5,left:7,fontSize:6,color:active?color:_grna(.3),
-        fontFamily:"Orbitron,monospace",letterSpacing:".15em"}}>{label}</div>
-      {badge&&<div style={{position:"absolute",top:4,right:6,fontSize:6,color:color,
-        fontFamily:"Orbitron,monospace",animation:"bleBlip 1s infinite"}}>{badge}</div>}
-      <div style={{position:"absolute",bottom:4,right:7,fontSize:8,color:_grna(.18)}}>›</div>
+      <div style={{position:"absolute",top:7,left:12,fontSize:11,color:active?color:"#9aa07a",
+        fontFamily:"'Barlow Condensed',sans-serif",fontWeight:600,letterSpacing:".18em"}}>{label}</div>
+      {badge&&<div style={{position:"absolute",top:7,right:12,fontSize:11,color:color,
+        fontFamily:"'Share Tech Mono',monospace",animation:"bleBlip 1s infinite"}}>{badge}</div>}
       {children}
     </div>
   )
@@ -1571,31 +1569,31 @@ export default function App(){
   _GRN = dk ? GRN : "#1C1C1E"
   _dk = dk
   // Helper: green-alpha adattato al tema (light mode → grigio scuro)
-  const grna=(a)=>dk?`rgba(0,255,65,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,0.95)})`
+  const grna=(a)=>dk?`rgba(198,212,106,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,0.95)})`
   const T = {
-    bg:          dk ? "#020c04"              : "#F0F2F5",
-    card:        dk ? "rgba(0,255,65,.025)"  : "#FFFFFF",
-    cardBorder:  dk ? "rgba(0,255,65,.1)"    : "rgba(0,0,0,.08)",
-    text:        dk ? "#e8ffe8"              : "#1C1C1E",
-    textDim:     dk ? "rgba(0,255,65,.45)"   : "#8E8E93",
-    lbl:         dk ? "rgba(0,255,65,.45)"   : "#007AFF",
-    inputBg:     dk ? "rgba(0,255,65,.04)"   : "#F2F2F7",
-    inputBorder: dk ? "rgba(0,255,65,.18)"   : "rgba(0,0,0,.12)",
-    inputText:   dk ? "#00ff41"              : "#1C1C1E",
-    navBg:       dk ? "#020c04"              : "#FFFFFF",
-    navBorder:   dk ? "rgba(0,255,65,.12)"   : "rgba(0,0,0,.1)",
-    hdrBorder:   dk ? "rgba(0,255,65,.1)"    : "rgba(0,0,0,.1)",
+    bg:          dk ? "#12150d"              : "#F0F2F5",
+    card:        dk ? "#1a1f13"  : "#FFFFFF",
+    cardBorder:  dk ? "#38412a"    : "rgba(0,0,0,.08)",
+    text:        dk ? "#dccfa6"              : "#1C1C1E",
+    textDim:     dk ? "#9aa07a"   : "#8E8E93",
+    lbl:         dk ? "#9aa07a"   : "#007AFF",
+    inputBg:     dk ? "#12150d"   : "#F2F2F7",
+    inputBorder: dk ? "#4a5535"   : "rgba(0,0,0,.12)",
+    inputText:   dk ? "#c6d46a"              : "#1C1C1E",
+    navBg:       dk ? "#12150d"              : "#FFFFFF",
+    navBorder:   dk ? "#4a5535"   : "rgba(0,0,0,.1)",
+    hdrBorder:   dk ? "#38412a"    : "rgba(0,0,0,.1)",
     hdrBg:       dk ? "transparent"          : "#FFFFFF",
-    pillBorder:  dk ? "rgba(0,255,65,.2)"    : "rgba(0,0,0,.15)",
-    pillText:    dk ? "rgba(0,255,65,.55)"   : "#555",
-    pillOnBg:    dk ? "rgba(0,255,65,.12)"   : "#007AFF",
-    pillOnText:  dk ? "#00ff41"              : "#FFF",
-    pillOnBorder:dk ? "rgba(0,255,65,.5)"    : "#007AFF",
+    pillBorder:  dk ? "#4a5535"    : "rgba(0,0,0,.15)",
+    pillText:    dk ? "#9aa07a"   : "#555",
+    pillOnBg:    dk ? "rgba(198,212,106,.14)"   : "#007AFF",
+    pillOnText:  dk ? "#c6d46a"              : "#FFF",
+    pillOnBorder:dk ? "rgba(198,212,106,.5)"    : "#007AFF",
     grn:         dk ? GRN                    : "#1C1C1E",
     accent:      dk ? GRN                    : "#007AFF",
-    accentDim:   dk ? "rgba(0,255,65,.3)"    : "rgba(0,122,255,.3)",
-    statusBg:    dk ? "rgba(2,12,4,.98)"     : "#FFFFFF",
-    voiceBarBg:  dk ? "rgba(0,10,2,.8)"      : "rgba(240,245,255,.95)",
+    accentDim:   dk ? "rgba(141,154,91,.45)"    : "rgba(0,122,255,.3)",
+    statusBg:    dk ? "#12150d"     : "#FFFFFF",
+    voiceBarBg:  dk ? "rgba(26,31,19,.9)"      : "rgba(240,245,255,.95)",
     scan:        dk,
   }
 
@@ -1611,54 +1609,56 @@ export default function App(){
   return(
   <>
   <style>{`
-    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=IBM+Plex+Mono:wght@300;400;500&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Barlow+Condensed:wght@500;600;700&family=Share+Tech+Mono&display=swap');
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     html,body{background:${T.bg};height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
-    .vg-root{height:100vh;height:100dvh;background:${T.bg};color:${T.text};font-family:'IBM Plex Mono',monospace;display:flex;flex-direction:column;overflow:hidden;max-width:480px;margin:0 auto;box-shadow:0 0 0 1px rgba(0,255,65,.08)}
+    .vg-root{height:100vh;height:100dvh;background:${T.bg};color:${T.text};font-family:'Share Tech Mono',monospace;display:flex;flex-direction:column;overflow:hidden;max-width:480px;margin:0 auto;box-shadow:0 0 0 1px rgba(198,212,106,.08)}
     @media(min-width:481px){body{background:#0a0a0a}}
-    .orb{font-family:'Orbitron',monospace}
-    .lbl{font-size:7px;letter-spacing:.15em;color:${T.lbl};text-transform:uppercase;margin-bottom:2px}
-    .card{background:${T.card};border:1px solid ${T.cardBorder};padding:10px 12px;margin-bottom:6px;${dk?"":"box-shadow:0 1px 4px rgba(0,0,0,.06);"}}
-    .vg-in{background:${T.inputBg};border:1px solid ${T.inputBorder};color:${T.inputText};font-family:'IBM Plex Mono',monospace;font-size:14px;padding:8px 10px;outline:none;width:100%;border-radius:${dk?"2px":"8px"}}
+    .orb{font-family:'Saira Stencil One',sans-serif}
+    .lbl{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:11px;letter-spacing:.18em;color:${T.lbl};text-transform:uppercase;margin-bottom:2px}
+    .card{background:${T.card};border:1px solid ${T.cardBorder};padding:10px 12px;margin-bottom:6px;${dk?"background-image:"+Array(8).fill("linear-gradient(#8d9a5b,#8d9a5b)").join(",")+";background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;background-size:14px 2px,2px 14px,14px 2px,2px 14px,14px 2px,2px 14px,14px 2px,2px 14px;background-repeat:no-repeat;":"box-shadow:0 1px 4px rgba(0,0,0,.06);"}}
+    .vg-in{background:${T.inputBg};border:1px solid ${T.inputBorder};color:${T.inputText};font-family:'Share Tech Mono',monospace;font-size:14px;padding:8px 10px;outline:none;width:100%;border-radius:${dk?"2px":"8px"}}
     .vg-in:focus{border-color:${T.accent}}
     .vg-in::placeholder{color:${T.textDim}}
-    .vg-sel{background:${T.inputBg};border:1px solid ${T.inputBorder};color:${T.inputText};font-family:'IBM Plex Mono',monospace;font-size:12px;padding:8px 9px;outline:none;cursor:pointer;width:100%;border-radius:${dk?"2px":"8px"}}
+    .vg-sel{background:${T.inputBg};border:1px solid ${T.inputBorder};color:${T.inputText};font-family:'Share Tech Mono',monospace;font-size:12px;padding:8px 9px;outline:none;cursor:pointer;width:100%;border-radius:${dk?"2px":"8px"}}
     .vg-sel option{background:${T.bg}}
     .vg-range{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:${T.accentDim};outline:none;cursor:pointer;border-radius:2px}
     .vg-range::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:${T.accent};cursor:pointer}
     .vg-range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:${T.accent};cursor:pointer;border:none}
-    .btn-prim{background:${dk?GRN:"#007AFF"};color:${dk?"#020c04":"#FFF"};border:none;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.12em;padding:12px 18px;cursor:pointer;text-transform:uppercase;border-radius:${dk?"2px":"10px"};min-height:44px}
+    .btn-prim{background:${dk?GRN:"#007AFF"};color:${dk?"#12150d":"#FFF"};border:none;font-family:'Saira Stencil One',sans-serif;font-size:10px;font-weight:700;letter-spacing:.12em;padding:12px 18px;cursor:pointer;text-transform:uppercase;border-radius:${dk?"2px":"10px"};min-height:44px}
     .btn-prim:active{opacity:.8}
     .btn-prim.amb{background:${AMB}}
     .btn-prim.red{background:${RED};color:#fff}
     .btn-prim.prp{background:${PRP};color:#fff}
-    .btn-out{background:transparent;color:${dk?GRN:"#007AFF"};border:1px solid ${dk?"rgba(0,255,65,.3)":"rgba(0,122,255,.3)"};font-family:'IBM Plex Mono',monospace;font-size:11px;padding:10px 12px;cursor:pointer;border-radius:${dk?"2px":"10px"};min-height:44px}
-    .btn-out:active{background:${dk?"rgba(0,255,65,.08)":"rgba(0,122,255,.06)"}}
-    .btn-out.red{color:${RED};border-color:rgba(255,51,68,.35)}
-    .pill{background:transparent;border:1px solid ${T.pillBorder};color:${T.pillText};font-family:'IBM Plex Mono',monospace;font-size:10px;padding:5px 10px;cursor:pointer;min-height:36px;border-radius:${dk?"2px":"20px"}}
+    .btn-out{background:transparent;color:${dk?GRN:"#007AFF"};border:1px solid ${dk?"rgba(198,212,106,.3)":"rgba(0,122,255,.3)"};font-family:'Share Tech Mono',monospace;font-size:11px;padding:10px 12px;cursor:pointer;border-radius:${dk?"2px":"10px"};min-height:44px}
+    .btn-out:active{background:${dk?"rgba(198,212,106,.08)":"rgba(0,122,255,.06)"}}
+    .btn-out.red{color:${RED};border-color:rgba(239,106,82,.35)}
+    .pill{background:transparent;border:1px solid ${T.pillBorder};color:${T.pillText};font-family:'Share Tech Mono',monospace;font-size:10px;padding:5px 10px;cursor:pointer;min-height:36px;border-radius:${dk?"2px":"20px"}}
     .pill.on{background:${T.pillOnBg};border-color:${T.pillOnBorder};color:${T.pillOnText}}
     .toggle-wrap{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;min-height:44px}
-    .toggle-bg{width:44px;height:24px;border-radius:12px;background:${dk?"rgba(0,255,65,.08)":"rgba(120,120,128,.2)"};border:1px solid ${dk?"rgba(0,255,65,.2)":"transparent"};position:relative;transition:all .2s;flex-shrink:0}
-    .toggle-bg.on{background:${dk?"rgba(0,255,65,.22)":"#34C759"};border-color:${dk?"rgba(0,255,65,.5)":"transparent"}}
+    .toggle-bg{width:44px;height:24px;border-radius:12px;background:${dk?"rgba(198,212,106,.08)":"rgba(120,120,128,.2)"};border:1px solid ${dk?"rgba(198,212,106,.2)":"transparent"};position:relative;transition:all .2s;flex-shrink:0}
+    .toggle-bg.on{background:${dk?"rgba(198,212,106,.22)":"#34C759"};border-color:${dk?"rgba(198,212,106,.5)":"transparent"}}
     .toggle-knob{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:${dk?GRN:"#FFF"};transition:transform .2s;box-shadow:${dk?"none":"0 1px 3px rgba(0,0,0,.3)"}}
     .toggle-bg.on .toggle-knob{transform:translateX(20px)}
-    .unit-btn{background:transparent;font-family:'Orbitron',monospace;font-size:9px;letter-spacing:.1em;padding:5px 12px;cursor:pointer;border:1px solid ${dk?"rgba(0,255,65,.2)":"rgba(0,0,0,.15)"};color:${dk?"rgba(0,255,65,.45)":"#8E8E93"};min-height:36px;border-radius:${dk?"2px":"8px"}}
-    .unit-btn.on{background:${dk?GRN:"#007AFF"};color:${dk?"#020c04":"#FFF"};border-color:${dk?GRN:"#007AFF"};font-weight:700}
+    .unit-btn{background:transparent;font-family:'Barlow Condensed',sans-serif;font-size:9px;letter-spacing:.1em;padding:5px 12px;cursor:pointer;border:1px solid ${dk?"rgba(198,212,106,.2)":"rgba(0,0,0,.15)"};color:${dk?"rgba(198,212,106,.45)":"#8E8E93"};min-height:36px;border-radius:${dk?"2px":"8px"}}
+    .unit-btn.on{background:${dk?GRN:"#007AFF"};color:${dk?"#12150d":"#FFF"};border-color:${dk?GRN:"#007AFF"};font-weight:700}
     .scroll-panel{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;padding-bottom:70px;background:${T.bg}}
     .bottom-nav{display:flex;border-top:1px solid ${T.navBorder};flex-shrink:0;background:${T.navBg}}
-    .bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px 6px;cursor:pointer;color:${dk?"rgba(0,255,65,.35)":"#8E8E93"};font-family:'Orbitron',monospace;font-size:8px;letter-spacing:.1em;gap:4px;min-height:58px;border:none;border-top:2px solid transparent;background:transparent;transition:color .15s,border-color .15s}
+    .bnav-btn{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 4px 6px;cursor:pointer;color:${dk?"rgba(198,212,106,.35)":"#8E8E93"};font-family:'Saira Stencil One',sans-serif;font-size:11px;letter-spacing:.1em;gap:4px;min-height:58px;border:none;border-top:2px solid transparent;background:transparent;transition:color .15s,border-color .15s}
     .bnav-btn.on{color:${dk?GRN:"#007AFF"};border-top-color:${dk?GRN:"#007AFF"}}
     .bnav-btn .bn-icon{font-size:22px;line-height:1}
-    .scan{position:fixed;inset:0;pointer-events:none;z-index:1;background:repeating-linear-gradient(0deg,transparent,transparent 2px,grna(.012) 2px,grna(.012) 4px)}
+    .scan{position:fixed;inset:0;pointer-events:none;z-index:0;background-image:linear-gradient(rgba(198,212,106,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(198,212,106,.05) 1px,transparent 1px);background-size:24px 24px}
+    .brk-w{--c:#8d9a5b;border:1px solid #38412a;background-image:linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c)),linear-gradient(var(--c),var(--c));background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;background-size:14px 2px,2px 14px,14px 2px,2px 14px,14px 2px,2px 14px,14px 2px,2px 14px;background-repeat:no-repeat;background-color:#1a1f13}
+    .brk-card{--c:#8d9a5b}
     @keyframes cwSpin{to{transform:rotate(360deg)}}
     @keyframes ccwSpin{to{transform:rotate(-360deg)}}
-    @keyframes glowT{0%,100%{text-shadow:0 0 8px ${dk?"rgba(0,255,65,.55)":"rgba(0,122,255,.4)"}}50%{text-shadow:0 0 20px ${dk?"rgba(0,255,65,1)":"rgba(0,122,255,.8)"}}}
+    @keyframes glowT{0%,100%{opacity:1}}
     @keyframes timerWarn{0%,100%{opacity:1}50%{opacity:.1}}
     @keyframes bleBlip{0%,100%{opacity:1}50%{opacity:.2}}
     @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     @keyframes pulseSol{0%{box-shadow:0 0 0 0 ${grna(.3)}}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
     .pulse-sol{animation:pulseSol .35s ease}
-    .glow-t{animation:glowT 4s ease-in-out infinite}
+    .glow-t{}
     .ring-a{position:absolute;inset:0;border-radius:50%;border:1px solid ${grna(.48)};border-top-color:transparent;border-left-color:transparent;animation:cwSpin 5s linear infinite}
     .ring-b{position:absolute;inset:8px;border-radius:50%;border:1px dashed ${grna(.2)};animation:ccwSpin 9s linear infinite}
     .ring-c{position:absolute;inset:15px;border-radius:50%;border:1px solid ${grna(.3)};border-bottom-color:transparent;animation:cwSpin 3s linear infinite}
@@ -1672,12 +1672,26 @@ export default function App(){
 
   {/* SPLASH */}
   {splashOn&&(
-    <div style={{position:"fixed",inset:0,background:"#000",zIndex:9999,
-      display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+    <div style={{position:"fixed",inset:0,background:"#12150d",zIndex:9999,
+      display:"flex",flexDirection:"column",alignItems:"center",
       opacity:splashFade?0:1,transition:"opacity .7s",pointerEvents:splashFade?"none":"all"}}>
-      <img src={vegaImg} alt="VEGA" style={{width:220,maxWidth:"70vw",filter:"drop-shadow(0 0 24px #00ff41)"}}/>
-      <div className="orb glow-t" style={{fontSize:24,letterSpacing:".5em",fontWeight:900,color:T.grn,marginTop:20}}>V.E.G.A</div>
-      <div style={{fontSize:9,color:grna(.4),letterSpacing:".15em",marginTop:8}}>Shooting Labs · v4</div>
+      <div style={{width:"100%",height:10,background:"repeating-linear-gradient(-45deg,#f0b429 0 10px,#12150d 10px 20px)"}}/>
+      <div className="scan"/>
+      <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",position:"relative",zIndex:1}}>
+        <svg width="220" height="220" viewBox="0 0 512 512" fill="none" role="img" aria-label="VEGA">
+          <path d="M40 112V40H112M400 40H472V112M472 400V472H400M112 472H40V400" stroke="#8d9a5b" strokeWidth="8"/>
+          <path d="M256 52L460 256L256 460L52 256Z" stroke="#c6d46a" strokeWidth="10"/>
+          <path d="M256 112L400 256L256 400L112 256Z" stroke="#4a5535" strokeWidth="4" strokeDasharray="6 10"/>
+          <path d="M256 16V104M256 408V496M16 256H104M408 256H496" stroke="#dccfa6" strokeWidth="8"/>
+          <path d="M256 168L274 238L344 256L274 274L256 344L238 274L168 256L238 238Z" fill="#f0b429"/>
+          <circle cx="256" cy="256" r="9" fill="#12150d"/>
+        </svg>
+        <div className="orb" style={{fontSize:44,letterSpacing:".22em",color:"#dccfa6",marginTop:28,paddingLeft:"0.22em"}}>V·E·G·A</div>
+        <div style={{fontFamily:"'Barlow Condensed',sans-serif",fontWeight:600,fontSize:13,letterSpacing:".22em",color:"#9aa07a",marginTop:10,textAlign:"center",lineHeight:1.4}}>
+          VELOCITY · ENVIRONMENT<br/>GUIDANCE · ASSISTANCE
+        </div>
+        <div style={{fontFamily:"'Share Tech Mono',monospace",fontSize:11,color:"#9aa07a",marginTop:26}}>SHOOTING LABS // MK.IV</div>
+      </div>
     </div>
   )}
 
@@ -1695,10 +1709,10 @@ export default function App(){
         <div style={{display:"flex",alignItems:"center",gap:8}}>
           <div className="orb glow-t" style={{fontSize:14,letterSpacing:".3em",fontWeight:900,color:T.grn}}>V·E·G·A</div>
           {stageActive&&(
-            <span style={{fontSize:7,color:AMB,fontFamily:"Orbitron,monospace",animation:"bleBlip 1.2s infinite"}}>● STAGE</span>
+            <span style={{fontSize:10,color:AMB,fontFamily:"'Saira Stencil One',sans-serif",animation:"bleBlip 1.2s infinite"}}>● STAGE</span>
           )}
           {stagePending&&!stageActive&&(
-            <span style={{fontSize:7,color:CYN,fontFamily:"Orbitron,monospace",animation:"bleBlip 1s infinite"}}>◌ PRONTO</span>
+            <span style={{fontSize:10,color:CYN,fontFamily:"'Saira Stencil One',sans-serif",animation:"bleBlip 1s infinite"}}>◌ PRONTO</span>
           )}
         </div>
       )}
@@ -1719,9 +1733,9 @@ export default function App(){
     {/* Voice bar — resta visibile anche a stage/voce "idle" se il mic è morto: prima spariva
         insieme a ogni altro indicatore, lasciando il problema invisibile finché non si parlava a vuoto */}
     {(voiceTranscript||voiceState!=="idle"||voiceHealth==="dead"||(stageActive||stagePending||gara))&&(
-      <div style={{fontSize:8,textAlign:"center",padding:"3px 12px",
-        borderBottom:`1px solid ${voiceHealth==="dead"?"rgba(255,51,68,.35)":stageActive?"rgba(255,170,0,.15)":stagePending?"rgba(0,212,255,.15)":T.hdrBorder}`,
-        background:voiceHealth==="dead"?(dk?"rgba(20,0,2,.95)":"rgba(255,51,68,.08)"):stageActive?(dk?"rgba(10,6,0,.9)":"rgba(255,170,0,.06)"):stagePending?(dk?"rgba(0,8,12,.95)":"rgba(0,212,255,.06)"):T.voiceBarBg,
+      <div style={{fontSize:11,textAlign:"center",padding:"3px 12px",
+        borderBottom:`1px solid ${voiceHealth==="dead"?"rgba(239,106,82,.35)":stageActive?"rgba(240,180,41,.15)":stagePending?"rgba(143,184,196,.15)":T.hdrBorder}`,
+        background:voiceHealth==="dead"?(dk?"rgba(20,0,2,.95)":"rgba(239,106,82,.08)"):stageActive?(dk?"rgba(26,31,19,.9)":"rgba(240,180,41,.06)"):stagePending?(dk?"rgba(26,31,19,.95)":"rgba(143,184,196,.06)"):T.voiceBarBg,
         color:voiceHealth==="dead"?RED:stageActive?AMB:stagePending?CYN:T.textDim}}>
         <div style={{flex:1}}>
           {voiceHealth==="dead"
@@ -1738,20 +1752,20 @@ export default function App(){
         </div>
         <button
           onClick={resetVoice}
-          style={{background:"transparent",border:`1px solid ${voiceHealth==="dead"?"rgba(255,51,68,.5)":dk?"rgba(0,255,65,.2)":"rgba(0,0,0,.15)"}`,
-            borderRadius:4,color:voiceHealth==="dead"?RED:dk?"rgba(0,255,65,.5)":"#8E8E93",fontSize:7,padding:"3px 8px",
-            cursor:"pointer",flexShrink:0,letterSpacing:".05em",fontFamily:"'IBM Plex Mono',monospace",minHeight:28}}
+          style={{background:"transparent",border:`1px solid ${voiceHealth==="dead"?"rgba(239,106,82,.5)":dk?"rgba(198,212,106,.2)":"rgba(0,0,0,.15)"}`,
+            borderRadius:4,color:voiceHealth==="dead"?RED:dk?"rgba(198,212,106,.5)":"#8E8E93",fontSize:10,padding:"3px 8px",
+            cursor:"pointer",flexShrink:0,letterSpacing:".05em",fontFamily:"'Share Tech Mono',monospace",minHeight:28}}
           >⟳ MIC</button>
       </div>
     )}
 
     {/* ═══ STAGE BAR — pending (briefing, attesa GO) ═══ */}
     {stagePending&&currentStage&&!activePanel&&mainTab==="home"&&(
-      <div style={{padding:"6px 12px",background:"rgba(0,8,16,.97)",borderBottom:`1px solid ${CYN}44`,
+      <div style={{padding:"6px 12px",background:"rgba(26,31,19,.97)",borderBottom:`1px solid ${CYN}44`,
         display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
         <div style={{flex:1,minWidth:0}}>
           <StageProgress targets={currentStage.targets} currentIdx={-1}/>
-          <div style={{fontSize:8,color:CYN,marginTop:2,fontFamily:"Orbitron,monospace",letterSpacing:".1em"}}>
+          <div style={{fontSize:11,color:CYN,marginTop:2,fontFamily:"'Saira Stencil One',sans-serif",letterSpacing:".1em"}}>
             {currentStage.name} · {currentStage.par}s
           </div>
         </div>
@@ -1765,7 +1779,7 @@ export default function App(){
 
     {/* ═══ STAGE BAR — attivo (timer in corso) ═══ */}
     {stageActive&&curTarget&&!activePanel&&mainTab==="home"&&(
-      <div style={{padding:"6px 12px",background:"rgba(0,16,4,.95)",borderBottom:`1px solid ${AMB}44`,
+      <div style={{padding:"6px 12px",background:"rgba(26,31,19,.95)",borderBottom:`1px solid ${AMB}44`,
         display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
         <div style={{flex:1,minWidth:0}}>
           <StageProgress targets={currentStage.targets} currentIdx={tgtIdx}/>
@@ -1774,7 +1788,7 @@ export default function App(){
         <div style={{textAlign:"center",flexShrink:0}}>
           <div className="orb" style={{fontSize:22,color:AMB,lineHeight:1}}>T{curTarget.id}</div>
           <div className="orb" style={{fontSize:16,color:T.grn}}>{curTarget.dist}m</div>
-          {curSol&&<div className="orb" style={{fontSize:14,color:T.grn}}>{signU(curSol.dropMoa)}<span style={{fontSize:7}}> {unitLbl}</span></div>}
+          {curSol&&<div className="orb" style={{fontSize:14,color:T.grn}}>{signU(curSol.dropMoa)}<span style={{fontSize:10}}> {unitLbl}</span></div>}
         </div>
         <div style={{display:"flex",gap:5,flexShrink:0}}>
           <button className="btn-prim amb" style={{fontSize:10,padding:"8px 12px"}} onClick={onShotFired}>▶</button>
@@ -1796,11 +1810,11 @@ export default function App(){
               {rangeCard.map(r=>(
                 <div key={r.dist} onClick={()=>setDist(r.dist)} style={{
                   flex:"0 0 auto",minWidth:46,
-                  background:r.dist===dist?(dk?"rgba(0,255,65,.14)":"rgba(255,200,50,.35)"):(dk?"rgba(0,255,65,.03)":"rgba(255,210,80,.1)"),
-                  border:`1.5px solid ${r.dist===dist?(dk?GRN:"rgba(180,140,0,.5)"):(dk?"rgba(0,255,65,.1)":"rgba(180,140,0,.18)")}`,
+                  background:r.dist===dist?(dk?"rgba(198,212,106,.14)":"rgba(255,200,50,.35)"):(dk?"rgba(198,212,106,.03)":"rgba(255,210,80,.1)"),
+                  border:`1.5px solid ${r.dist===dist?(dk?GRN:"rgba(180,140,0,.5)"):(dk?"rgba(198,212,106,.1)":"rgba(180,140,0,.18)")}`,
                   padding:"6px 4px",textAlign:"center",cursor:"pointer",borderRadius:14,
                   WebkitTapHighlightColor:"transparent"}}>
-                  <div style={{fontSize:8,color:dk?"rgba(0,255,65,.4)":"#1C1C1E"}}>{r.dist}m</div>
+                  <div style={{fontSize:11,color:dk?"rgba(198,212,106,.4)":"#1C1C1E"}}>{r.dist}m</div>
                   <div className="orb" style={{fontSize:12,color:r.supersonic===false?AMB:(dk?T.grn:"#1C1C1E")}}>{signU(r.dropMoa??0,1)}</div>
                 </div>
               ))}
@@ -1813,22 +1827,22 @@ export default function App(){
               {sol?(
                 <div className={pulse?"pulse-sol":""} style={{textAlign:"center",width:"100%",paddingTop:6}}>
                   <div key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:40,lineHeight:1,color:sol.dropMoa>=0?T.grn:AMB}}>{signU(sol.dropMoa)}</div>
-                  <div style={{fontSize:7,color:grna(.4),marginBottom:6}}>{unitLbl} ALZO</div>
-                  <div key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:20,color:Math.abs(sol.windMoa)>0.5?CYN:(dk?"rgba(0,255,65,.4)":CYN)}}>{signU(sol.windMoa)}</div>
-                  <div style={{fontSize:7,color:"rgba(0,212,255,.4)",marginBottom:4}}>{unitLbl} VENTO</div>
+                  <div style={{fontSize:10,color:grna(.4),marginBottom:6}}>{unitLbl} ALZO</div>
+                  <div key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:20,color:Math.abs(sol.windMoa)>0.5?CYN:(dk?"rgba(198,212,106,.4)":CYN)}}>{signU(sol.windMoa)}</div>
+                  <div style={{fontSize:10,color:"rgba(143,184,196,.4)",marginBottom:4}}>{unitLbl} VENTO</div>
                   <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:10,maxWidth:280,marginLeft:"auto",marginRight:"auto"}}>
                     {[[dist+"m","dist"],[sol.tofMs+"ms","TOF"],
                       [(wx.mv??ammoData?.mv)+"m/s","MV"],
                       [U.en(sol.eneJ,units)+" "+U.enL(units),"energia"]].map(([v,l])=>(
                       <div key={l} style={{textAlign:"center",border:`1px solid ${grna(.15)}`,borderRadius:8,padding:"8px 4px"}}>
                         <div className="orb" style={{fontSize:13,color:l==="MV"&&wx.mv?CYN:T.grn}}>{v}</div>
-                        <div style={{fontSize:6,color:l==="MV"&&wx.mv?"rgba(0,212,255,.4)":grna(.3)}}>{l}{l==="MV"&&wx.mv?" ✓":""}</div>
+                        <div style={{fontSize:10,color:l==="MV"&&wx.mv?"rgba(143,184,196,.4)":grna(.3)}}>{l}{l==="MV"&&wx.mv?" ✓":""}</div>
                       </div>
                     ))}
                   </div>
-                  {!sol.supersonic&&<div style={{fontSize:5,color:AMB,marginTop:3}}>⚠ SUBSONICO</div>}
+                  {!sol.supersonic&&<div style={{fontSize:10,color:AMB,marginTop:3}}>⚠ SUBSONICO</div>}
                   <div style={{display:"flex",justifyContent:"flex-end",marginTop:2}}>
-                    <span style={{fontSize:7,color:(activeProfile?.bcModel||bcModel)==="G1"?AMB:GRN,fontFamily:"Orbitron,monospace",opacity:.7}}>
+                    <span style={{fontSize:10,color:(activeProfile?.bcModel||bcModel)==="G1"?AMB:GRN,fontFamily:"'Saira Stencil One',sans-serif",opacity:.7}}>
                       {activeProfile?.bcModel||bcModel}{truingDF(activeProfile)!==1&&" · TRUED"}
                     </span>
                   </div>
@@ -1853,27 +1867,27 @@ export default function App(){
                   {curSol&&(
                     <>
                       <div className="orb" style={{fontSize:18,color:T.grn,marginTop:4}}>{signU(curSol.dropMoa)}</div>
-                      <div style={{fontSize:6,color:grna(.4)}}>{unitLbl}</div>
+                      <div style={{fontSize:10,color:grna(.4)}}>{unitLbl}</div>
                       {Math.abs(curSol.windMoa)>0.2&&<div style={{fontSize:9,color:CYN}}>{signU(curSol.windMoa)} ⇾</div>}
                     </>
                   )}
-                  <div style={{fontSize:8,color:"rgba(255,170,0,.6)",marginTop:4}}>{curTarget.pos}</div>
+                  <div style={{fontSize:11,color:"rgba(240,180,41,.6)",marginTop:4}}>{curTarget.pos}</div>
                   <ShotDots total={curTarget.shots} remaining={shotsLeft}/>
                 </div>
               ):stagePending&&currentStage?(
                 <div style={{textAlign:"center",paddingTop:4,width:"100%"}}>
                   <div className="orb" style={{fontSize:9,color:CYN,lineHeight:1.2,animation:"bleBlip .8s infinite"}}>BRIEFING</div>
-                  <div style={{fontSize:7,color:"rgba(0,212,255,.6)",marginTop:2}}>{currentStage.name?.slice(0,22)}</div>
+                  <div style={{fontSize:10,color:"rgba(143,184,196,.6)",marginTop:2}}>{currentStage.name?.slice(0,22)}</div>
                   <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:2,width:"100%"}}>
                     {[...new Map(stageSols.map(s=>[s.dist,s])).values()].slice(0,4).map(s=>(
                       <div key={s.dist} style={{display:"flex",justifyContent:"space-between",
-                        padding:"2px 4px",background:"rgba(0,212,255,.05)",fontSize:8}}>
-                        <span style={{color:CYN,fontFamily:"Orbitron,monospace"}}>{s.berLabel||"·"} {s.dist}m</span>
-                        <span style={{color:T.grn,fontFamily:"Orbitron,monospace"}}>{signU(s.dropMoa??0,1)}</span>
+                        padding:"2px 4px",background:"rgba(143,184,196,.05)",fontSize:11}}>
+                        <span style={{color:CYN,fontFamily:"'Saira Stencil One',sans-serif"}}>{s.berLabel||"·"} {s.dist}m</span>
+                        <span style={{color:T.grn,fontFamily:"'Saira Stencil One',sans-serif"}}>{signU(s.dropMoa??0,1)}</span>
                       </div>
                     ))}
                   </div>
-                  <div style={{fontSize:6,color:CYN,marginTop:4}}>"vai" per iniziare</div>
+                  <div style={{fontSize:10,color:CYN,marginTop:4}}>"vai" per iniziare</div>
                 </div>
               ):(
                 <div style={{textAlign:"center",paddingTop:6}}>
@@ -1881,10 +1895,10 @@ export default function App(){
                     <>
                       <div className="orb" style={{fontSize:11,color:PRP,lineHeight:1.2}}>GARA</div>
                       <div className="orb" style={{fontSize:18,color:PRP,lineHeight:1.1}}>{gara.currentIdx+1}/{gara.stages.length}</div>
-                      <div style={{fontSize:7,color:"rgba(204,68,255,.5)",marginTop:3,lineHeight:1.4,maxWidth:80,margin:"3px auto 0"}}>
+                      <div style={{fontSize:10,color:"rgba(185,160,212,.5)",marginTop:3,lineHeight:1.4,maxWidth:80,margin:"3px auto 0"}}>
                         {gara.stages[gara.currentIdx]?.name?.slice(0,20)}
                       </div>
-                      {!stageActive&&<div style={{fontSize:6,color:"rgba(204,68,255,.4)",marginTop:4}}>
+                      {!stageActive&&<div style={{fontSize:10,color:"rgba(185,160,212,.4)",marginTop:4}}>
                         "Vega next"
                       </div>}
                     </>
@@ -1903,12 +1917,12 @@ export default function App(){
               badge={bleConnected?"◉":null}>
               <div style={{textAlign:"center",paddingTop:6}}>
                 <div className="orb" style={{fontSize:28,color:CYN,lineHeight:1}}>{wx.wind.toFixed(1)}</div>
-                <div style={{fontSize:8,color:"rgba(0,212,255,.5)"}}>m/s</div>
-                <div style={{fontSize:14,color:"rgba(0,212,255,.6)",marginTop:4}}>
+                <div style={{fontSize:11,color:"rgba(143,184,196,.5)"}}>m/s</div>
+                <div style={{fontSize:14,color:"rgba(143,184,196,.6)",marginTop:4}}>
                   {WIND_DIRS.find(d=>Math.abs(d.a-wx.windAngle)<23)?.l??`${wx.windAngle}°`}
                 </div>
-                <div style={{fontSize:7,color:grna(.35),marginTop:4}}>{wx.temp}°C · {wx.alt}m</div>
-                {bleConnected&&<div style={{fontSize:6,color:CYN,marginTop:2}}>{bleName}</div>}
+                <div style={{fontSize:10,color:grna(.35),marginTop:4}}>{wx.temp}°C · {wx.alt}m</div>
+                {bleConnected&&<div style={{fontSize:10,color:CYN,marginTop:2}}>{bleName}</div>}
               </div>
             </Widget>
 
@@ -1933,12 +1947,12 @@ export default function App(){
                       fontSize:22,color:timerColor,lineHeight:1,
                       animation:timerLeft!=null&&timerLeft<=10?"timerWarn .5s ease-in-out infinite":"none",
                     }}>{fmtTime(timerLeft??timerSecs)}</div>
-                    {timerRunning&&<div style={{fontSize:6,color:timerColor,marginTop:3,animation:"bleBlip 1s infinite"}}>IN CORSO</div>}
-                    {!timerRunning&&timerLeft===null&&<div style={{fontSize:6,color:grna(.3),marginTop:3}}>{timerSecs}s</div>}
+                    {timerRunning&&<div style={{fontSize:10,color:timerColor,marginTop:3,animation:"bleBlip 1s infinite"}}>IN CORSO</div>}
+                    {!timerRunning&&timerLeft===null&&<div style={{fontSize:10,color:grna(.3),marginTop:3}}>{timerSecs}s</div>}
                   </div>
                 </div>
               )})()}
-              {shotDetect&&<div style={{fontSize:6,color:RED,textAlign:"center",marginTop:2}}>🎙 {audioDb}dB</div>}
+              {shotDetect&&<div style={{fontSize:10,color:RED,textAlign:"center",marginTop:2}}>🎙 {audioDb}dB</div>}
             </Widget>
           </div>
 
@@ -1965,27 +1979,27 @@ export default function App(){
                     active={hasTruing} badge={nPts>0?`${nPts}pt`:null}>
                     <div style={{width:"100%",paddingTop:4,paddingBottom:2}}>
                       {nPts===0?(
-                        <div style={{textAlign:"center",color:"rgba(204,68,255,.35)",fontSize:9,padding:"6px 0"}}>
+                        <div style={{textAlign:"center",color:"rgba(185,160,212,.35)",fontSize:9,padding:"6px 0"}}>
                           Nessun punto misurato<br/>
-                          <span style={{fontSize:7,opacity:.7}}>Apri per inserire dati reali</span>
+                          <span style={{fontSize:10,opacity:.7}}>Apri per inserire dati reali</span>
                         </div>
                       ):(
                         <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:4}}>
                           <div style={{textAlign:"center"}}>
                             <div className="orb" style={{fontSize:16,color:PRP}}>{nPts}</div>
-                            <div style={{fontSize:6,color:"rgba(204,68,255,.45)"}}>PUNTI</div>
+                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>PUNTI</div>
                           </div>
                           <div style={{textAlign:"center"}}>
                             <div className="orb" style={{fontSize:16,color:meanDelta!=null&&Math.abs(meanDelta)>0.3?AMB:PRP}}>
                               {meanDelta!=null?(meanDelta>=0?"+":"")+meanDelta.toFixed(2):"—"}
                             </div>
-                            <div style={{fontSize:6,color:"rgba(204,68,255,.45)"}}>Δ MEDIO {unit==="MOA"?"MOA":"mrad"}</div>
+                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>Δ MEDIO {unit==="MOA"?"MOA":"mrad"}</div>
                           </div>
                           <div style={{textAlign:"center"}}>
-                            <div className="orb" style={{fontSize:16,color:hasTruing?PRP:"rgba(204,68,255,.3)"}}>
+                            <div className="orb" style={{fontSize:16,color:hasTruing?PRP:"rgba(185,160,212,.3)"}}>
                               {prof?.customDragFactor!=null?prof.customDragFactor.toFixed(3):"1.000"}
                             </div>
-                            <div style={{fontSize:6,color:"rgba(204,68,255,.45)"}}>DRAG F.</div>
+                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>DRAG F.</div>
                           </div>
                         </div>
                       )}
@@ -2002,7 +2016,7 @@ export default function App(){
                 <div style={{fontSize:9,color:T.grn,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                   {activeProfile?.name??ammoKey}
                 </div>
-                <div style={{fontSize:6,color:dk?"rgba(0,255,65,.35)":T.textDim,marginTop:1}}>
+                <div style={{fontSize:10,color:dk?"rgba(198,212,106,.35)":T.textDim,marginTop:1}}>
                   BC:{ammoData?.bc_g7} · MV:<span style={{color:wx.mv?CYN:T.grn}}>{wx.mv??ammoData?.mv}m/s{wx.mv?' ✓':''}</span> · ◎{zeroM}m
                 </div>
               </div>
@@ -2027,7 +2041,7 @@ export default function App(){
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
               <NumInput className="vg-in" value={dist} min={10} max={2500}
                 onChange={e=>setDist(+e.target.value)}
-                style={{width:100,fontSize:24,textAlign:"center",fontFamily:"Orbitron,monospace",fontWeight:700}}/>
+                style={{width:100,fontSize:24,textAlign:"center",fontFamily:"'Saira Stencil One',sans-serif",fontWeight:700}}/>
               <span style={{fontSize:12,color:grna(.4)}}>{U.distL(units)}</span>
               <div style={{flex:1}}>
                 <input type="range" className="vg-range" min={10} max={zeroM<=50?500:2000} value={dist}
@@ -2047,11 +2061,11 @@ export default function App(){
                     {unit==="MOA"?`${signU(sol.dropMoad??sol.dropMoa/3.4377,3)} mrad`:`${signU(sol.dropMoa*3.4377)} MOA`}
                   </div>
                 </div>
-                <div className="card" style={{borderColor:"rgba(0,212,255,.25)"}}>
+                <div className="card" style={{borderColor:"rgba(143,184,196,.25)"}}>
                   <div className="lbl">DERIVA VENTO</div>
                   <div className="orb" style={{fontSize:34,color:Math.abs(sol.windMoa)>1.5?AMB:T.grn,lineHeight:1}}>{signU(sol.windMoa)}</div>
                   <div style={{fontSize:9,color:grna(.35),marginTop:2}}>{unitLbl}</div>
-                  <div style={{fontSize:9,color:"rgba(0,212,255,.45)",marginTop:4}}>{wx.wind}m/s@{wx.windAngle}°</div>
+                  <div style={{fontSize:9,color:"rgba(143,184,196,.45)",marginTop:4}}>{wx.wind}m/s@{wx.windAngle}°</div>
                 </div>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:8}}>
@@ -2064,12 +2078,12 @@ export default function App(){
                   <div key={l} style={{background:grna(.025),border:`1px solid grna(.08)`,padding:"8px 4px",textAlign:"center",borderRadius:2}}>
                     <div className="lbl">{l}</div>
                     <div className="orb" style={{fontSize:13,color:c,marginTop:2}}>{v}</div>
-                    <div style={{fontSize:7,color:grna(.3)}}>{u}</div>
+                    <div style={{fontSize:10,color:grna(.3)}}>{u}</div>
                   </div>
                 ))}
               </div>
               {!sol.supersonic&&(
-                <div style={{padding:"8px 10px",background:"rgba(255,170,0,.05)",border:"1px solid rgba(255,170,0,.2)",fontSize:9,color:AMB,marginBottom:8}}>
+                <div style={{padding:"8px 10px",background:"rgba(240,180,41,.05)",border:"1px solid rgba(240,180,41,.2)",fontSize:9,color:AMB,marginBottom:8}}>
                   ⚠ SUBSONICO A {dist}m
                 </div>
               )}
@@ -2082,7 +2096,7 @@ export default function App(){
             <div style={{display:"grid",gridTemplateColumns:"44px 1fr 1fr 44px 36px",gap:4,padding:"3px 6px",
               background:grna(.04),borderRadius:2,marginBottom:4}}>
               {["DIST","ALZO","VENTO","TOF","VEL"].map(h=>(
-                <div key={h} style={{fontSize:6,color:grna(.38),letterSpacing:".06em"}}>{h}</div>
+                <div key={h} style={{fontSize:10,color:grna(.38),letterSpacing:".06em"}}>{h}</div>
               ))}
             </div>
             {rangeCard.map(r=>(
@@ -2094,7 +2108,7 @@ export default function App(){
                 <div className="orb" style={{fontSize:13,color:r.dropMoa>=0?T.grn:AMB}}>{signU(r.dropMoa??0,1)}</div>
                 <div className="orb" style={{fontSize:13,color:Math.abs(r.windMoa??0)>0.5?CYN:grna(.4)}}>{signU(r.windMoa??0,1)}</div>
                 <div style={{fontSize:9,color:grna(.45)}}>{r.tofMs}ms</div>
-                <div style={{fontSize:8,color:r.supersonic===false?AMB:grna(.4)}}>{r.velMs}</div>
+                <div style={{fontSize:11,color:r.supersonic===false?AMB:grna(.4)}}>{r.velMs}</div>
               </div>
             ))}
           </div>
@@ -2110,7 +2124,7 @@ export default function App(){
               <WindRose angle={wx.windAngle} setAngle={a=>setWx(w=>({...w,windAngle:a}))}/>
               <div style={{flex:1}}>
                 <div className="orb" style={{fontSize:36,color:CYN,lineHeight:1}}>{wx.wind.toFixed(1)}</div>
-                <div style={{fontSize:9,color:"rgba(0,212,255,.5)"}}>m/s</div>
+                <div style={{fontSize:9,color:"rgba(143,184,196,.5)"}}>m/s</div>
                 <div style={{fontSize:14,color:CYN,marginTop:4}}>
                   {WIND_DIRS.find(d=>Math.abs(d.a-wx.windAngle)<23)?.l??`${wx.windAngle}°`}
                 </div>
@@ -2136,7 +2150,7 @@ export default function App(){
                   boxShadow:`0 0 ${bleConnected?"18px "+CYN+"88":"12px "+RED+"66"}`,
                   display:"flex",alignItems:"center",justifyContent:"center",
                   cursor:"pointer",transition:"all .3s",
-                  background:bleConnected?"rgba(0,212,255,.08)":"rgba(255,51,68,.06)",
+                  background:bleConnected?"rgba(143,184,196,.08)":"rgba(239,106,82,.06)",
                   flexShrink:0,
                 }}>
                 {/* SVG icona anemometro/vento Calypso */}
@@ -2147,27 +2161,27 @@ export default function App(){
                   <path d="M30 26 C38 26 42 32 38 36 C34 40 30 36 30 26Z" fill={bleConnected?CYN+"99":RED+"88"}/>
                   <path d="M26 30 C26 38 20 42 16 38 C12 34 16 30 26 30Z" fill={bleConnected?CYN+"66":RED+"66"}/>
                   <path d="M22 26 C14 26 10 20 14 16 C18 12 22 16 22 26Z" fill={bleConnected?CYN+"66":RED+"66"}/>
-                  <circle cx="26" cy="26" r="3" fill={bleConnected?"#020c04":"#0a0204"}/>
+                  <circle cx="26" cy="26" r="3" fill={bleConnected?"#12150d":"#0a0204"}/>
                   {bleConnected&&<circle cx="26" cy="26" r="1.5" fill={CYN}/>}
                 </svg>
               </div>
               <div>
-                <div style={{fontSize:bleConnected?10:9,color:bleConnected?CYN:RED,fontFamily:"'IBM Plex Mono',monospace",
+                <div style={{fontSize:bleConnected?10:9,color:bleConnected?CYN:RED,fontFamily:"'Share Tech Mono',monospace",
                   animation:bleConnected?"bleBlip 2s infinite":"none"}}>
                   {bleConnected?`◉ ${bleName||"Calypso"}  — LIVE`:"○ NON CONNESSO"}
                 </div>
-                {bleConnected&&<div style={{fontSize:7,color:"rgba(0,212,255,.5)",marginTop:2}}>tocca per disconnettere</div>}
+                {bleConnected&&<div style={{fontSize:10,color:"rgba(143,184,196,.5)",marginTop:2}}>tocca per disconnettere</div>}
               </div>
               {!bleConnected&&(
                 <button className="btn-prim" style={{fontSize:11,padding:"12px 28px",letterSpacing:".15em"}}
                   onClick={connectCalypso}>CONNETTI</button>
               )}
             </div>
-            {bleError&&<div style={{fontSize:8,color:AMB,marginTop:10}}>{bleError}</div>}
+            {bleError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{bleError}</div>}
           </div>
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>STAR WEARABLE (WiFi)</div>
-            <div style={{fontSize:8,color:"rgba(224,224,224,.5)",marginBottom:8}}>
+            <div style={{fontSize:11,color:"rgba(224,224,224,.5)",marginBottom:8}}>
               Collega il telefono al WiFi "STAR-Ballistics" (pass: ballistic1), poi premi Connetti.
               Funziona solo se VEGA è servita via HTTP (es. npm run dev) — HTTPS blocca la chiamata locale.
             </div>
@@ -2175,18 +2189,18 @@ export default function App(){
               placeholder="192.168.4.1"
               style={{width:"100%",padding:"8px",marginBottom:8,background:"rgba(0,0,0,.3)",
                 border:`1px solid ${starConnected?CYN:"rgba(255,255,255,.2)"}`,borderRadius:6,
-                color:"#fff",fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}/>
+                color:"#fff",fontFamily:"'Share Tech Mono',monospace",fontSize:11}}/>
             <div style={{display:"flex",gap:8,alignItems:"center"}}>
               <button className="btn-prim" style={{fontSize:11,padding:"10px 20px",flex:1}}
                 disabled={starBusy}
                 onClick={starConnected?disconnectStar:connectStar}>
                 {starBusy?"...":starConnected?"DISCONNETTI":"CONNETTI"}
               </button>
-              <span style={{fontSize:9,color:starConnected?CYN:RED,fontFamily:"'IBM Plex Mono',monospace"}}>
+              <span style={{fontSize:9,color:starConnected?CYN:RED,fontFamily:"'Share Tech Mono',monospace"}}>
                 {starConnected?"◉ LIVE":"○ OFF"}
               </span>
             </div>
-            {starError&&<div style={{fontSize:8,color:AMB,marginTop:10}}>{starError}</div>}
+            {starError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{starError}</div>}
           </div>
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>ATMOSFERA</div>
@@ -2226,12 +2240,12 @@ export default function App(){
         <>
           {/* GARA ATTIVA / CARICATA */}
           {gara&&(
-            <div className="card" style={{border:`1px solid ${garaActive?"rgba(204,68,255,.5)":"rgba(204,68,255,.25)"}`,
-              background:garaActive?"rgba(204,68,255,.06)":"rgba(204,68,255,.02)"}}>
+            <div className="card" style={{border:`1px solid ${garaActive?"rgba(185,160,212,.5)":"rgba(185,160,212,.25)"}`,
+              background:garaActive?"rgba(185,160,212,.06)":"rgba(185,160,212,.02)"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                 <div>
                   <div className="lbl" style={{color:PRP}}>GARA {garaActive?"IN CORSO":"CARICATA"}</div>
-                  <div style={{fontSize:11,color:PRP,fontFamily:"Orbitron,monospace",
+                  <div style={{fontSize:11,color:PRP,fontFamily:"'Saira Stencil One',sans-serif",
                     overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:200}}>{gara.name}</div>
                 </div>
                 <span style={{color:RED,fontSize:20,cursor:"pointer",padding:"0 6px"}}
@@ -2241,10 +2255,10 @@ export default function App(){
               <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:10}}>
                 {gara.stages.map((s,i)=>(
                   <div key={s.id} style={{
-                    padding:"4px 8px",fontSize:8,fontFamily:"Orbitron,monospace",borderRadius:2,
-                    background:i<gara.currentIdx?grna(.12):i===gara.currentIdx?"rgba(204,68,255,.25)":"rgba(204,68,255,.06)",
-                    border:`1px solid ${i<gara.currentIdx?grna(.3):i===gara.currentIdx?PRP:"rgba(204,68,255,.2)"}`,
-                    color:i<gara.currentIdx?grna(.6):i===gara.currentIdx?PRP:"rgba(204,68,255,.4)"}}>
+                    padding:"4px 8px",fontSize:11,fontFamily:"'Saira Stencil One',sans-serif",borderRadius:2,
+                    background:i<gara.currentIdx?grna(.12):i===gara.currentIdx?"rgba(185,160,212,.25)":"rgba(185,160,212,.06)",
+                    border:`1px solid ${i<gara.currentIdx?grna(.3):i===gara.currentIdx?PRP:"rgba(185,160,212,.2)"}`,
+                    color:i<gara.currentIdx?grna(.6):i===gara.currentIdx?PRP:"rgba(185,160,212,.4)"}}>
                     {i<gara.currentIdx?"✓ ":i===gara.currentIdx?"▶ ":""}{i+1}
                   </div>
                 ))}
@@ -2270,7 +2284,7 @@ export default function App(){
                     }
                   }}>RICOSTRUISCI</button>
               </div>
-              <div style={{fontSize:7,color:"rgba(204,68,255,.4)",marginTop:8,lineHeight:1.7}}>
+              <div style={{fontSize:10,color:"rgba(185,160,212,.4)",marginTop:8,lineHeight:1.7}}>
                 Voce: "Vega avvia gara" · "Vega next" · "Vega stato gara" · "Vega annulla gara"
               </div>
             </div>
@@ -2278,9 +2292,9 @@ export default function App(){
 
           {/* Crea gara manuale dagli stage importati */}
           {!gara&&stages.filter(s=>s.id>5).length>=2&&(
-            <div className="card" style={{border:"1px dashed rgba(204,68,255,.3)",background:"rgba(204,68,255,.02)"}}>
+            <div className="card" style={{border:"1px dashed rgba(185,160,212,.3)",background:"rgba(185,160,212,.02)"}}>
               <div className="lbl" style={{color:PRP,marginBottom:6}}>CREA GARA</div>
-              <div style={{fontSize:9,color:"rgba(204,68,255,.6)",marginBottom:8}}>
+              <div style={{fontSize:9,color:"rgba(185,160,212,.6)",marginBottom:8}}>
                 {stages.filter(s=>s.id>5).length} stage importati disponibili
               </div>
               <button className="btn-prim prp" style={{width:"100%",fontSize:10}}
@@ -2302,16 +2316,16 @@ export default function App(){
               return(<>
             <div className="lbl" style={{marginBottom:8}}>
               STAGE LIBRARY — {libStages.length}
-              {hasImported&&<span style={{color:"rgba(204,68,255,.5)",marginLeft:6,fontSize:6}}>· STAGE IMPORTATI (builtin nascosti)</span>}
+              {hasImported&&<span style={{color:"rgba(185,160,212,.5)",marginLeft:6,fontSize:10}}>· STAGE IMPORTATI (builtin nascosti)</span>}
             </div>
             {libStages.map(s=>(
               <div key={s.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",
-                padding:"10px",border:`1px solid ${currentStage?.id===s.id?"rgba(255,170,0,.4)":grna(.1)}`,
-                background:currentStage?.id===s.id?"rgba(255,170,0,.04)":"transparent",
+                padding:"10px",border:`1px solid ${currentStage?.id===s.id?"rgba(240,180,41,.4)":grna(.1)}`,
+                background:currentStage?.id===s.id?"rgba(240,180,41,.04)":"transparent",
                 cursor:"pointer",transition:"all .15s",marginBottom:5,borderRadius:2}}>
                 <div style={{minWidth:0,flex:1}} onClick={()=>loadStage(s)}>
                   <div style={{fontSize:10,color:currentStage?.id===s.id?AMB:T.grn,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</div>
-                  <div style={{fontSize:7,color:grna(.35),marginTop:2}}>{s.desc} · {s.par}s · {s.targets.length}T</div>
+                  <div style={{fontSize:10,color:grna(.35),marginTop:2}}>{s.desc} · {s.par}s · {s.targets.length}T</div>
                 </div>
                 <div style={{display:"flex",gap:6,flexShrink:0}}>
                   {s.id>5&&<span style={{color:RED,fontSize:14,cursor:"pointer",padding:"0 4px"}}
@@ -2341,9 +2355,9 @@ export default function App(){
 
               {/* FOTOCAMERA */}
               <label style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
-                padding:"16px 8px",border:`1px dashed ${camLoading?"rgba(0,212,255,.5)":"rgba(0,212,255,.25)"}`,
+                padding:"16px 8px",border:`1px dashed ${camLoading?"rgba(143,184,196,.5)":"rgba(143,184,196,.25)"}`,
                 textAlign:"center",cursor:"pointer",
-                background:camLoading?"rgba(0,212,255,.04)":"rgba(0,212,255,.01)",borderRadius:4,gap:6,
+                background:camLoading?"rgba(143,184,196,.04)":"rgba(143,184,196,.01)",borderRadius:4,gap:6,
                 position:"relative",overflow:"hidden"}}>
                 <input type="file" accept="image/*" capture="environment" style={{display:"none"}}
                   onChange={e=>handleCameraPhoto(e.target.files[0])}/>
@@ -2352,15 +2366,15 @@ export default function App(){
                     style={{position:"absolute",inset:0,width:"100%",height:"100%",
                       objectFit:"cover",opacity:.25,borderRadius:4}}/>
                 ):null}
-                <div style={{fontSize:22,color:`rgba(0,212,255,${camLoading?.6:.4})`,zIndex:1}}>
+                <div style={{fontSize:22,color:`rgba(143,184,196,${camLoading?.6:.4})`,zIndex:1}}>
                   {camLoading?"◌":"◎"}
                 </div>
-                <div style={{fontSize:9,color:`rgba(0,212,255,${camLoading?.8:.5})`,lineHeight:1.4,zIndex:1}}>
+                <div style={{fontSize:9,color:`rgba(143,184,196,${camLoading?.8:.5})`,lineHeight:1.4,zIndex:1}}>
                   {camLoading?"OCR...":"FOTOCAMERA"}
                 </div>
                 {camLoading&&(
                   <div style={{position:"absolute",bottom:0,left:0,height:2,
-                    background:`linear-gradient(90deg,${CYN},rgba(0,212,255,.2))`,
+                    background:`linear-gradient(90deg,${CYN},rgba(143,184,196,.2))`,
                     animation:"bleBlip .8s ease-in-out infinite",width:"60%",zIndex:1}}/>
                 )}
               </label>
@@ -2368,12 +2382,12 @@ export default function App(){
 
             {/* Messaggio errore / stato */}
             {bleError&&(
-              <div style={{fontSize:8,color:AMB,marginTop:8,padding:"5px 8px",
-                background:"rgba(255,170,0,.04)",border:"1px solid rgba(255,170,0,.15)",borderRadius:3}}>
+              <div style={{fontSize:11,color:AMB,marginTop:8,padding:"5px 8px",
+                background:"rgba(240,180,41,.04)",border:"1px solid rgba(240,180,41,.15)",borderRadius:3}}>
                 {bleError}
               </div>
             )}
-            <div style={{fontSize:7,color:grna(.25),marginTop:8,lineHeight:1.7}}>
+            <div style={{fontSize:10,color:grna(.25),marginTop:8,lineHeight:1.7}}>
               Fotocamera: scatta la photo del foglio stage — OCR estrae automaticamente le distanze.
             </div>
           </div>
@@ -2382,14 +2396,14 @@ export default function App(){
               <div className="lbl" style={{marginBottom:6}}>DOPE CARD — {currentStage.name}</div>
               {stageSols.map((s,i)=>(
                 <div key={s.id} style={{display:"grid",gridTemplateColumns:"24px 44px 1fr 1fr 42px",gap:4,
-                  padding:"7px 6px",border:`1px solid ${i===tgtIdx&&stageActive?"rgba(255,170,0,.4)":grna(.06)}`,
-                  background:i===tgtIdx&&stageActive?"rgba(255,170,0,.04)":"transparent",
+                  padding:"7px 6px",border:`1px solid ${i===tgtIdx&&stageActive?"rgba(240,180,41,.4)":grna(.06)}`,
+                  background:i===tgtIdx&&stageActive?"rgba(240,180,41,.04)":"transparent",
                   marginBottom:2,cursor:"pointer",borderRadius:2}} onClick={()=>{setDist(s.dist);setActivePanel(null)}}>
                   <div className="orb" style={{fontSize:9,color:i===tgtIdx&&stageActive?AMB:grna(.35)}}>T{s.id}</div>
                   <div className="orb" style={{fontSize:11,color:i===tgtIdx&&stageActive?AMB:T.grn}}>{s.dist}m</div>
-                  <div className="orb" style={{fontSize:13,color:T.grn}}>{signU(s.dropMoa??0,1)} <span style={{fontSize:6,opacity:.4}}>{unitLbl}</span></div>
+                  <div className="orb" style={{fontSize:13,color:T.grn}}>{signU(s.dropMoa??0,1)} <span style={{fontSize:10,opacity:.4}}>{unitLbl}</span></div>
                   <div className="orb" style={{fontSize:13,color:Math.abs(s.windMoa??0)>0.5?CYN:grna(.4)}}>{signU(s.windMoa??0,1)}</div>
-                  <div style={{fontSize:8,color:s.supersonic===false?AMB:grna(.4)}}>{s.velMs}</div>
+                  <div style={{fontSize:11,color:s.supersonic===false?AMB:grna(.4)}}>{s.velMs}</div>
                 </div>
               ))}
             </div>
@@ -2403,12 +2417,12 @@ export default function App(){
           <div className="card" style={{textAlign:"center"}}>
             <div className="orb" style={{
               fontSize:72,fontWeight:900,lineHeight:1,color:timerColor,
-              filter:timerLeft!==null?`drop-shadow(0 0 ${timerLeft<=10?28:6}px ${timerColor})`:"none",
+              
               animation:timerLeft!==null&&timerLeft<=10?"timerWarn .5s ease-in-out infinite":"none",
               marginBottom:12,marginTop:8,
             }}>{fmtTime(timerLeft)}</div>
             <div style={{display:"flex",gap:8,justifyContent:"center",alignItems:"center",marginBottom:12}}>
-              <NumInput className="vg-in" style={{width:90,textAlign:"center",fontFamily:"Orbitron,monospace",fontSize:20}}
+              <NumInput className="vg-in" style={{width:90,textAlign:"center",fontFamily:"'Saira Stencil One',sans-serif",fontSize:20}}
                 value={timerSecs} onChange={e=>setTimerSecs(+e.target.value)} min={10} max={600}/>
               <span style={{fontSize:10,color:grna(.4)}}>sec</span>
             </div>
@@ -2452,7 +2466,7 @@ export default function App(){
               <span style={{fontSize:10,color:countdown10?T.grn:grna(.35)}}>Bip countdown ultimi 10 secondi</span>
             </div>
             {/* 3 bip allo scadere — sempre attivo */}
-            <div style={{fontSize:8,color:grna(.3),marginTop:8,lineHeight:1.8}}>
+            <div style={{fontSize:11,color:grna(.3),marginTop:8,lineHeight:1.8}}>
               Allo scadere: 3 bip consecutivi + voce "Tempo scaduto"
             </div>
           </div>
@@ -2477,7 +2491,7 @@ export default function App(){
                   <span style={{fontSize:9,color:grna(.4),minWidth:34}}>{audioDb}dB</span>
                   <DbMeter db={audioDb} threshold={shotThreshold}/>
                 </div>
-                {!micReady&&<div style={{fontSize:8,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
+                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
               </>
             )}
           </div>
@@ -2485,7 +2499,7 @@ export default function App(){
           {/* Bip detection — avvio timer da suono */}
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>RILEVAMENTO BIP AVVIO TIMER</div>
-            <div style={{fontSize:8,color:grna(.4),marginBottom:8,lineHeight:1.5}}>
+            <div style={{fontSize:11,color:grna(.4),marginBottom:8,lineHeight:1.5}}>
               Avvia il timer automaticamente quando il mic rileva un suono (bip del timer, fischio, colpo). Lo stage deve essere caricato e in attesa.
             </div>
             <div className="toggle-wrap" style={{marginBottom:10}} onClick={()=>{setBipDetect(v=>!v);if(!micReady)startMic()}}>
@@ -2505,8 +2519,8 @@ export default function App(){
                   <span style={{fontSize:9,color:grna(.4),minWidth:34}}>{audioDb}dB</span>
                   <DbMeter db={audioDb} threshold={bipThreshold}/>
                 </div>
-                {!micReady&&<div style={{fontSize:8,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
-                <div style={{fontSize:8,color:CYN,marginTop:6}}>
+                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
+                <div style={{fontSize:11,color:CYN,marginTop:6}}>
                   ● Carica uno stage → il timer parte al prossimo bip sopra soglia
                 </div>
               </>
@@ -2516,7 +2530,7 @@ export default function App(){
           {/* Microfono voce — reset */}
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>MICROFONO VOCALE</div>
-            <div style={{fontSize:8,color:grna(.4),marginBottom:10,lineHeight:1.5}}>
+            <div style={{fontSize:11,color:grna(.4),marginBottom:10,lineHeight:1.5}}>
               Se i comandi vocali non rispondono, usa il pulsante per reinizializzare il riconoscimento senza perdere dati.
             </div>
             <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:10}}>
@@ -2530,7 +2544,7 @@ export default function App(){
       {/* ═══ PANNELLO TRUING ═══ */}
       {mainTab==="home"&&activePanel==="truing"&&(()=>{
         const prof=activeProfile
-        if(!prof)return <div className="card" style={{textAlign:"center",padding:30,color:"rgba(204,68,255,.4)"}}>Nessun profilo attivo</div>
+        if(!prof)return <div className="card" style={{textAlign:"center",padding:30,color:"rgba(185,160,212,.4)"}}>Nessun profilo attivo</div>
         const pts=(prof.truingPoints||[]).filter(p=>p.measuredMrad!=null&&p.dist>0)
         // Calcola predicted per ogni punto
         const rows=pts.map(p=>{
@@ -2549,15 +2563,15 @@ export default function App(){
         const unitL=unit==="MOA"?"MOA":"mrad"
         return(
           <>
-            <div className="card" style={{background:"rgba(204,68,255,.04)",border:"1px solid rgba(204,68,255,.2)"}}>
+            <div className="card" style={{background:"rgba(185,160,212,.04)",border:"1px solid rgba(185,160,212,.2)"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                 <div>
                   <div className="orb" style={{fontSize:12,color:PRP,letterSpacing:".15em"}}>TRUING</div>
-                  <div style={{fontSize:7,color:"rgba(204,68,255,.5)",marginTop:2}}>{prof.name} · {prof.caliber}</div>
+                  <div style={{fontSize:10,color:"rgba(185,160,212,.5)",marginTop:2}}>{prof.name} · {prof.caliber}</div>
                 </div>
                 <div style={{textAlign:"right"}}>
-                  <div style={{fontSize:7,color:"rgba(204,68,255,.4)"}}>DRAG FACTOR ATTIVO</div>
-                  <div className="orb" style={{fontSize:18,color:prof.useTruing&&prof.customDragFactor!==1?PRP:"rgba(204,68,255,.3)"}}>{(prof.customDragFactor??1).toFixed(4)}</div>
+                  <div style={{fontSize:10,color:"rgba(185,160,212,.4)"}}>DRAG FACTOR ATTIVO</div>
+                  <div className="orb" style={{fontSize:18,color:prof.useTruing&&prof.customDragFactor!==1?PRP:"rgba(185,160,212,.3)"}}>{(prof.customDragFactor??1).toFixed(4)}</div>
                 </div>
               </div>
               {meanDelta!=null&&(
@@ -2567,10 +2581,10 @@ export default function App(){
                     ["DRAG F. CALC.",suggestedDf.toFixed(4),PRP],
                     ["PUNTI",pts.length,T.grn],
                   ].map(([l,v,c])=>(
-                    <div key={l} style={{background:"rgba(204,68,255,.04)",border:"1px solid rgba(204,68,255,.1)",padding:"6px 4px",textAlign:"center",borderRadius:4}}>
-                      <div style={{fontSize:5,color:"rgba(204,68,255,.45)",letterSpacing:".1em"}}>{l}</div>
+                    <div key={l} style={{background:"rgba(185,160,212,.04)",border:"1px solid rgba(185,160,212,.1)",padding:"6px 4px",textAlign:"center",borderRadius:4}}>
+                      <div style={{fontSize:10,color:"rgba(185,160,212,.45)",letterSpacing:".1em"}}>{l}</div>
                       <div className="orb" style={{fontSize:13,color:c,marginTop:2}}>{v}</div>
-                      <div style={{fontSize:5,color:"rgba(204,68,255,.3)"}}>{l==="Δ MEDIO"?unitL:""}</div>
+                      <div style={{fontSize:10,color:"rgba(185,160,212,.3)"}}>{l==="Δ MEDIO"?unitL:""}</div>
                     </div>
                   ))}
                 </div>
@@ -2581,31 +2595,31 @@ export default function App(){
             <div className="card">
               <div className="lbl" style={{marginBottom:6}}>PUNTI MISURATI vs PREVISTO</div>
               {rows.length===0?(
-                <div style={{textAlign:"center",padding:"20px 0",color:"rgba(204,68,255,.3)",fontSize:9}}>
+                <div style={{textAlign:"center",padding:"20px 0",color:"rgba(185,160,212,.3)",fontSize:9}}>
                   Nessun punto truing nel profilo.<br/>
-                  <span style={{fontSize:7}}>Aggiungi punti dalla scheda PROFILO → sezione TRUING</span>
+                  <span style={{fontSize:10}}>Aggiungi punti dalla scheda PROFILO → sezione TRUING</span>
                 </div>
               ):(
                 <>
                   {/* Header */}
                   <div style={{display:"grid",gridTemplateColumns:"44px 1fr 1fr 1fr 36px",gap:3,marginBottom:4}}>
                     {["DIST","PREV.","MIS.","Δ",""].map(h=>(
-                      <div key={h} style={{fontSize:5,color:"rgba(204,68,255,.4)",textAlign:"center",letterSpacing:".08em"}}>{h}</div>
+                      <div key={h} style={{fontSize:10,color:"rgba(185,160,212,.4)",textAlign:"center",letterSpacing:".08em"}}>{h}</div>
                     ))}
                   </div>
                   {rows.map(r=>(
                     <div key={r.id} style={{display:"grid",gridTemplateColumns:"44px 1fr 1fr 1fr 36px",gap:3,
                       padding:"6px 4px",marginBottom:2,borderRadius:3,
-                      background:r.delta!=null&&Math.abs(r.delta)>0.3?"rgba(255,170,0,.04)":"rgba(204,68,255,.02)",
-                      border:`1px solid ${r.delta!=null&&Math.abs(r.delta)>0.5?"rgba(255,51,68,.3)":r.delta!=null&&Math.abs(r.delta)>0.2?"rgba(255,170,0,.25)":"rgba(204,68,255,.1)"}`}}>
+                      background:r.delta!=null&&Math.abs(r.delta)>0.3?"rgba(240,180,41,.04)":"rgba(185,160,212,.02)",
+                      border:`1px solid ${r.delta!=null&&Math.abs(r.delta)>0.5?"rgba(239,106,82,.3)":r.delta!=null&&Math.abs(r.delta)>0.2?"rgba(240,180,41,.25)":"rgba(185,160,212,.1)"}`}}>
                       <div className="orb" style={{fontSize:11,color:PRP,textAlign:"center"}}>{r.dist}m</div>
-                      <div className="orb" style={{fontSize:11,color:"rgba(204,68,255,.6)",textAlign:"center"}}>{r.pred!=null?r.pred.toFixed(3):"—"}</div>
+                      <div className="orb" style={{fontSize:11,color:"rgba(185,160,212,.6)",textAlign:"center"}}>{r.pred!=null?r.pred.toFixed(3):"—"}</div>
                       <div className="orb" style={{fontSize:11,color:T.grn,textAlign:"center"}}>{r.meas.toFixed(3)}</div>
                       <div className="orb" style={{fontSize:11,textAlign:"center",
-                        color:r.delta==null?"rgba(204,68,255,.3)":Math.abs(r.delta)<0.1?T.grn:Math.abs(r.delta)<0.3?AMB:RED}}>
+                        color:r.delta==null?"rgba(185,160,212,.3)":Math.abs(r.delta)<0.1?T.grn:Math.abs(r.delta)<0.3?AMB:RED}}>
                         {r.delta!=null?(r.delta>=0?"+":"")+r.delta.toFixed(3):"—"}
                       </div>
-                      <div style={{fontSize:7,color:"rgba(204,68,255,.4)",textAlign:"center",alignSelf:"center"}}>{unitL}</div>
+                      <div style={{fontSize:10,color:"rgba(185,160,212,.4)",textAlign:"center",alignSelf:"center"}}>{unitL}</div>
                     </div>
                   ))}
                 </>
@@ -2614,16 +2628,16 @@ export default function App(){
 
             {/* Azioni */}
             {rows.length>0&&suggestedDf!==1&&(
-              <div className="card" style={{background:"rgba(204,68,255,.04)",border:"1px solid rgba(204,68,255,.2)"}}>
+              <div className="card" style={{background:"rgba(185,160,212,.04)",border:"1px solid rgba(185,160,212,.2)"}}>
                 <div className="lbl" style={{marginBottom:6}}>CALCOLO TRUING</div>
-                <div style={{fontSize:9,color:"rgba(204,68,255,.55)",lineHeight:1.6,marginBottom:10}}>
+                <div style={{fontSize:9,color:"rgba(185,160,212,.55)",lineHeight:1.6,marginBottom:10}}>
                   Basato su {rows.filter(r=>r.pred).length} punti misurati.<br/>
                   Drag factor calcolato: <span className="orb" style={{color:PRP}}>{suggestedDf.toFixed(4)}</span><br/>
-                  Attuale: <span className="orb" style={{color:"rgba(204,68,255,.5)"}}>{(prof.customDragFactor??1).toFixed(4)}</span>
+                  Attuale: <span className="orb" style={{color:"rgba(185,160,212,.5)"}}>{(prof.customDragFactor??1).toFixed(4)}</span>
                 </div>
                 <div style={{display:"flex",gap:8}}>
-                  <button style={{flex:1,padding:"12px 8px",background:"rgba(204,68,255,.15)",
-                    border:"1px solid rgba(204,68,255,.5)",color:PRP,fontFamily:"Orbitron,monospace",
+                  <button style={{flex:1,padding:"12px 8px",background:"rgba(185,160,212,.15)",
+                    border:"1px solid rgba(185,160,212,.5)",color:PRP,fontFamily:"'Saira Stencil One',sans-serif",
                     fontSize:9,letterSpacing:".1em",cursor:"pointer",borderRadius:4}}
                     onClick={()=>{
                       setProfiles(prev=>prev.map(p=>{
@@ -2634,7 +2648,7 @@ export default function App(){
                     }}>APPLICA DRAG FACTOR</button>
                   {prof.useTruing&&(
                     <button style={{padding:"12px 10px",background:"transparent",
-                      border:"1px solid rgba(255,51,68,.3)",color:RED,fontFamily:"Orbitron,monospace",
+                      border:"1px solid rgba(239,106,82,.3)",color:RED,fontFamily:"'Saira Stencil One',sans-serif",
                       fontSize:9,cursor:"pointer",borderRadius:4}}
                       onClick={()=>{
                         setProfiles(prev=>prev.map(p=>p.id===prof.id?{...p,customDragFactor:1.0,useTruing:false}:p))
@@ -2662,34 +2676,34 @@ export default function App(){
           </div>
           {profiles.length===0&&(
             <div className="card" style={{textAlign:"center",padding:"30px"}}>
-              <div style={{fontSize:30,color:dk?"rgba(0,255,65,.1)":T.textDim,marginBottom:10}}>⊙</div>
-              <div style={{fontSize:10,color:dk?"rgba(0,255,65,.3)":T.textDim}}>Nessun profilo.<br/>Crea il tuo setup fucile.</div>
+              <div style={{fontSize:30,color:dk?"rgba(198,212,106,.1)":T.textDim,marginBottom:10}}>⊙</div>
+              <div style={{fontSize:10,color:dk?"rgba(198,212,106,.3)":T.textDim}}>Nessun profilo.<br/>Crea il tuo setup fucile.</div>
             </div>
           )}
           {profiles.map(p=>(
             <div key={p.id} style={{
-              padding:"12px",border:`1px solid ${activeProfileId===p.id?(dk?"rgba(0,255,65,.5)":T.accent):(dk?"rgba(0,255,65,.12)":T.cardBorder)}`,
-              background:activeProfileId===p.id?(dk?"rgba(0,255,65,.06)":"rgba(0,122,255,.05)"):(dk?"rgba(0,255,65,.02)":T.card),
+              padding:"12px",border:`1px solid ${activeProfileId===p.id?(dk?"rgba(198,212,106,.5)":T.accent):(dk?"rgba(198,212,106,.12)":T.cardBorder)}`,
+              background:activeProfileId===p.id?(dk?"rgba(198,212,106,.06)":"rgba(0,122,255,.05)"):(dk?"rgba(198,212,106,.02)":T.card),
               marginBottom:8,borderRadius:dk?2:12}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
                 <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:13,color:activeProfileId===p.id?T.grn:AMB,fontFamily:"Orbitron,monospace",
+                  <div style={{fontSize:13,color:activeProfileId===p.id?T.grn:AMB,fontFamily:"'Saira Stencil One',sans-serif",
                     overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name||"—"}</div>
-                  <div style={{fontSize:8,color:dk?"rgba(0,255,65,.45)":T.textDim,marginTop:3}}>
+                  <div style={{fontSize:11,color:dk?"rgba(198,212,106,.45)":T.textDim,marginTop:3}}>
                     {p.caliber} · {p.ammoKey} · ◎{p.zeroM}m
                   </div>
-                  <div style={{fontSize:8,color:dk?"rgba(0,212,255,.45)":CYN,marginTop:2}}>
+                  <div style={{fontSize:11,color:dk?"rgba(143,184,196,.45)":CYN,marginTop:2}}>
                     {p.scopeName||"—"} · {p.scopePlane} · h={p.scopeHeightCm}cm · {p.reticleType} {p.clickValue}cl
                   </div>
-                  <div style={{fontSize:7,color:dk?"rgba(0,255,65,.3)":T.textDim,marginTop:2}}>
+                  <div style={{fontSize:10,color:dk?"rgba(198,212,106,.3)":T.textDim,marginTop:2}}>
                     Canna: {p.barrelLengthIn}" · Twist: 1:{p.twistDen}
                     {p.mvMs?" · MV:"+p.mvMs+"m/s":""}
                   </div>
                 </div>
                 <div style={{display:"flex",gap:6,marginLeft:8,flexShrink:0}}>
-                  <button className="btn-out" style={{fontSize:8,padding:"5px 8px"}}
+                  <button className="btn-out" style={{fontSize:11,padding:"5px 8px"}}
                     onClick={()=>{setEditingProfile({...p});setActivePanel("profile_edit")}}>✏</button>
-                  <button className="btn-prim" style={{fontSize:8,padding:"5px 10px"}}
+                  <button className="btn-prim" style={{fontSize:11,padding:"5px 10px"}}
                     onClick={()=>applyProfile(p)}>USA</button>
                 </div>
               </div>
@@ -2707,21 +2721,21 @@ export default function App(){
         const setNOpt=k=>e=>setEditingProfile(p=>({...p,[k]:e.target.value?+e.target.value:null}))
         // stile card AB chiaro
         const LC="#0a0f0a"
-        const LBL={fontSize:11,color:CYN,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:".06em",marginBottom:4}
-        const CARD={background:"rgba(0,212,255,.03)",border:"1px solid rgba(0,212,255,.12)",borderRadius:12,padding:"18px",marginBottom:10}
+        const LBL={fontSize:11,color:CYN,fontFamily:"'Share Tech Mono',monospace",letterSpacing:".06em",marginBottom:4}
+        const CARD={background:"rgba(143,184,196,.03)",border:"1px solid rgba(143,184,196,.12)",borderRadius:12,padding:"18px",marginBottom:10}
         const HDR={display:"flex",justifyContent:"space-between",alignItems:"center",
-          fontFamily:"Orbitron,monospace",fontSize:11,color:"#e8f0e8",letterSpacing:".1em",
+          fontFamily:"'Saira Stencil One',sans-serif",fontSize:11,color:"#e8f0e8",letterSpacing:".1em",
           paddingBottom:8,marginBottom:10,borderBottom:"1px solid rgba(255,255,255,.07)"}
-        const IN={background:"rgba(0,0,0,.35)",border:"1px solid rgba(0,212,255,.18)",borderRadius:4,
-          color:dk?GRN:"#e8f0e8",fontFamily:"'IBM Plex Mono',monospace",fontSize:13,padding:"10px 12px",
+        const IN={background:"rgba(0,0,0,.35)",border:"1px solid rgba(143,184,196,.18)",borderRadius:4,
+          color:dk?GRN:"#e8f0e8",fontFamily:"'Share Tech Mono',monospace",fontSize:13,padding:"10px 12px",
           width:"100%",boxSizing:"border-box",minHeight:44}
-        const UNIT={fontSize:9,color:"rgba(0,212,255,.6)",fontFamily:"'IBM Plex Mono',monospace",
+        const UNIT={fontSize:9,color:"rgba(143,184,196,.6)",fontFamily:"'Share Tech Mono',monospace",
           marginLeft:4,letterSpacing:".1em"}
         const INROW={display:"flex",alignItems:"center",background:"rgba(0,0,0,.35)",
-          border:"1px solid rgba(0,212,255,.18)",borderRadius:4,overflow:"hidden"}
+          border:"1px solid rgba(143,184,196,.18)",borderRadius:4,overflow:"hidden"}
         const INFIELD={...IN,border:"none",background:"transparent",flex:1}
-        const INUNIT={...UNIT,padding:"0 10px",background:"rgba(0,212,255,.06)",
-          alignSelf:"stretch",display:"flex",alignItems:"center",borderLeft:"1px solid rgba(0,212,255,.12)"}
+        const INUNIT={...UNIT,padding:"0 10px",background:"rgba(143,184,196,.06)",
+          alignSelf:"stretch",display:"flex",alignItems:"center",borderLeft:"1px solid rgba(143,184,196,.12)"}
 
         // Toggle switch
         const Toggle=({val,onChange})=>(
@@ -2765,7 +2779,7 @@ export default function App(){
                   style={{flex:1,padding:"10px",borderRadius:20,border:`2px solid ${ep.bcModel===v?GRN:"rgba(255,255,255,.15)"}`,
                     background:ep.bcModel===v?grna(.12):"transparent",
                     color:ep.bcModel===v?GRN:"rgba(255,255,255,.5)",
-                    fontFamily:"Orbitron,monospace",fontSize:v==="CUSTOM"?10:12,cursor:"pointer",display:"flex",
+                    fontFamily:"'Saira Stencil One',sans-serif",fontSize:v==="CUSTOM"?10:12,cursor:"pointer",display:"flex",
                     alignItems:"center",gap:6,justifyContent:"center"}}>
                   <div style={{width:16,height:16,borderRadius:"50%",border:`2px solid ${ep.bcModel===v?GRN:"rgba(255,255,255,.3)"}`,
                     background:ep.bcModel===v?grna(.6):"transparent",display:"inline-block",verticalAlign:"middle"}}/>
@@ -2774,7 +2788,7 @@ export default function App(){
               ))}
             </div>
             {ep.bcModel==="CUSTOM"&&(
-              <div style={{fontSize:9,color:T.textDim,fontFamily:"'IBM Plex Mono',monospace",marginTop:-6,marginBottom:12}}>
+              <div style={{fontSize:9,color:T.textDim,fontFamily:"'Share Tech Mono',monospace",marginTop:-6,marginBottom:12}}>
                 Curva di drag caratteristica .22LR (round-nose, base piatta) — non G1/G7. Il BC va comunque calibrato per questo lotto/profilo (usa il truing).
               </div>
             )}
@@ -2884,16 +2898,16 @@ export default function App(){
                     border:`2px solid ${ep.twistDir===v?GRN:"rgba(255,255,255,.15)"}`,
                     background:ep.twistDir===v?grna(.12):"transparent",
                     color:ep.twistDir===v?GRN:"rgba(255,255,255,.5)",
-                    fontFamily:"Orbitron,monospace",fontSize:12,cursor:"pointer"}}>
+                    fontFamily:"'Saira Stencil One',sans-serif",fontSize:12,cursor:"pointer"}}>
                   {v}
                 </button>
               ))}
             </div>
             {/* Stability factor display */}
             <div style={LBL}>FATTORE DI STABILITÀ (livello del mare)</div>
-            <div style={{background:"rgba(0,0,0,.3)",border:"1px solid rgba(255,170,0,.2)",borderRadius:4,
+            <div style={{background:"rgba(0,0,0,.3)",border:"1px solid rgba(240,180,41,.2)",borderRadius:4,
               padding:"12px",textAlign:"center"}}>
-              <span style={{fontFamily:"Orbitron,monospace",fontSize:16,color:AMB}}>
+              <span style={{fontFamily:"'Saira Stencil One',sans-serif",fontSize:16,color:AMB}}>
                 Sg = {Sg!==null?Sg:"—"}
               </span>
               {Sg!==null&&Sg<1.5&&<div style={{fontSize:9,color:RED,marginTop:4}}>INSTABILE — aumenta twist o riduci lunghezza</div>}
@@ -2911,9 +2925,9 @@ export default function App(){
                 <button key={v} onClick={()=>setEditingProfile(p=>({...p,scopeUnit:v,reticleType:v==="MRAD"?"mrad":"MOA"}))}
                   style={{flex:1,padding:"10px",borderRadius:20,
                     border:`2px solid ${ep.scopeUnit===v?CYN:"rgba(255,255,255,.15)"}`,
-                    background:ep.scopeUnit===v?"rgba(0,212,255,.1)":"transparent",
+                    background:ep.scopeUnit===v?"rgba(143,184,196,.1)":"transparent",
                     color:ep.scopeUnit===v?CYN:"rgba(255,255,255,.5)",
-                    fontFamily:"Orbitron,monospace",fontSize:12,cursor:"pointer"}}>
+                    fontFamily:"'Saira Stencil One',sans-serif",fontSize:12,cursor:"pointer"}}>
                   {v}
                 </button>
               ))}
@@ -2979,7 +2993,7 @@ export default function App(){
                     r="5" fill={RED} stroke="none"/>
                 </svg>
               </div>
-              <div style={{fontSize:9,color:"rgba(255,255,255,.45)",lineHeight:1.7,fontFamily:"'IBM Plex Mono',monospace"}}>
+              <div style={{fontSize:9,color:"rgba(255,255,255,.45)",lineHeight:1.7,fontFamily:"'Share Tech Mono',monospace"}}>
                 <div>{(ep.zeroHeightCm??0)===0?"Height centered":`H: ${ep.zeroHeightCm>0?"Up":"Down"} ${Math.abs(ep.zeroHeightCm??0).toFixed(2)} CM`}</div>
                 <div>{(ep.zeroOffsetCm??0)===0?"Offset centered":`W: ${ep.zeroOffsetCm>0?"Right":"Left"} ${Math.abs(ep.zeroOffsetCm??0).toFixed(2)} CM`}</div>
                 <div style={{marginTop:4,color:"rgba(255,255,255,.25)"}}>Preview ±5.00 CM</div>
@@ -3012,7 +3026,7 @@ export default function App(){
                 onChange={()=>setEditingProfile(p=>({...p,useMvTempTable:!p.useMvTempTable}))}/>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,
-              marginBottom:8,fontSize:9,color:"rgba(0,212,255,.5)",fontFamily:"'IBM Plex Mono',monospace",
+              marginBottom:8,fontSize:9,color:"rgba(143,184,196,.5)",fontFamily:"'Share Tech Mono',monospace",
               letterSpacing:".08em",padding:"0 2px"}}>
               <div>TEMPERATURA</div><div>VELOCITÀ</div><div/>
             </div>
@@ -3029,7 +3043,7 @@ export default function App(){
                   <span style={INUNIT}>M/S</span>
                 </div>
                 <button onClick={()=>setEditingProfile(p=>({...p,mvTempTable:p.mvTempTable.filter(r=>r.id!==row.id)}))}
-                  style={{background:"rgba(255,51,68,.1)",border:"1px solid rgba(255,51,68,.25)",borderRadius:4,
+                  style={{background:"rgba(239,106,82,.1)",border:"1px solid rgba(239,106,82,.25)",borderRadius:4,
                     color:RED,cursor:"pointer",width:36,minHeight:44,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16}}>
                   ×
                 </button>
@@ -3037,8 +3051,8 @@ export default function App(){
             ))}
             <button onClick={()=>setEditingProfile(p=>({...p,mvTempTable:[...(p.mvTempTable||[]),{id:Date.now(),temp:15,mv:p.mvMs||320}]}))}
               style={{width:"100%",padding:"11px",background:"transparent",
-                border:"1px dashed rgba(0,212,255,.25)",borderRadius:6,color:CYN,
-                fontFamily:"'IBM Plex Mono',monospace",fontSize:11,cursor:"pointer",
+                border:"1px dashed rgba(143,184,196,.25)",borderRadius:6,color:CYN,
+                fontFamily:"'Share Tech Mono',monospace",fontSize:11,cursor:"pointer",
                 letterSpacing:".08em",minHeight:44}}>
               + AGGIUNGI TEMPERATURA / VELOCITÀ
             </button>
@@ -3059,7 +3073,7 @@ export default function App(){
                     onChange={e=>setEditingProfile(p=>({...p,dropScaleTable:p.dropScaleTable.map(r=>r.id===row.id?{...r,factor:+e.target.value}:r)}))}/>
                 </div>
                 <button onClick={()=>setEditingProfile(p=>({...p,dropScaleTable:p.dropScaleTable.filter(r=>r.id!==row.id)}))}
-                  style={{background:"rgba(255,51,68,.1)",border:"1px solid rgba(255,51,68,.25)",borderRadius:4,
+                  style={{background:"rgba(239,106,82,.1)",border:"1px solid rgba(239,106,82,.25)",borderRadius:4,
                     color:RED,cursor:"pointer",width:36,minHeight:44,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16}}>
                   ×
                 </button>
@@ -3067,12 +3081,12 @@ export default function App(){
             ))}
             {(ep.dropScaleTable||[]).length===0&&(
               <div style={{textAlign:"center",padding:"16px 0",fontSize:9,color:"rgba(255,255,255,.2)",
-                fontFamily:"'IBM Plex Mono',monospace"}}>Nessun fattore correttivo impostato</div>
+                fontFamily:"'Share Tech Mono',monospace"}}>Nessun fattore correttivo impostato</div>
             )}
             <button onClick={()=>setEditingProfile(p=>({...p,dropScaleTable:[...(p.dropScaleTable||[]),{id:Date.now(),dist:100,factor:1.000}]}))}
               style={{width:"100%",padding:"11px",background:"transparent",
-                border:"1px dashed rgba(0,212,255,.25)",borderRadius:6,color:CYN,
-                fontFamily:"'IBM Plex Mono',monospace",fontSize:11,cursor:"pointer",
+                border:"1px dashed rgba(143,184,196,.25)",borderRadius:6,color:CYN,
+                fontFamily:"'Share Tech Mono',monospace",fontSize:11,cursor:"pointer",
                 letterSpacing:".08em",minHeight:44}}>
               + AGGIUNGI FATTORE
             </button>
@@ -3083,33 +3097,33 @@ export default function App(){
             <div style={HDR}>
               <span>TRUING</span>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <span style={{fontSize:8,color:"rgba(204,68,255,.5)"}}>Usa drag factor</span>
+                <span style={{fontSize:11,color:"rgba(185,160,212,.5)"}}>Usa drag factor</span>
                 <div className="toggle-wrap" onClick={()=>setEditingProfile(p=>({...p,useTruing:!p.useTruing}))}>
                   <div className={`toggle-bg${ep.useTruing?" on":""}`}><div className="toggle-knob"/></div>
                 </div>
               </div>
             </div>
             {ep.useTruing&&(
-              <div style={{marginBottom:10,padding:"8px 10px",background:"rgba(204,68,255,.06)",
-                border:"1px solid rgba(204,68,255,.2)",borderRadius:6}}>
-                <div style={{fontSize:8,color:"rgba(204,68,255,.5)",marginBottom:4}}>DRAG FACTOR</div>
+              <div style={{marginBottom:10,padding:"8px 10px",background:"rgba(185,160,212,.06)",
+                border:"1px solid rgba(185,160,212,.2)",borderRadius:6}}>
+                <div style={{fontSize:11,color:"rgba(185,160,212,.5)",marginBottom:4}}>DRAG FACTOR</div>
                 <NumInput step="0.001" min="0.5" max="2.0" style={{...IN,fontSize:14}}
                   value={ep.customDragFactor??1.0}
                   onChange={e=>setEditingProfile(p=>({...p,customDragFactor:+e.target.value}))}/>
-                <div style={{fontSize:7,color:"rgba(204,68,255,.4)",marginTop:4}}>
+                <div style={{fontSize:10,color:"rgba(185,160,212,.4)",marginTop:4}}>
                   1.000 = nessuna correzione · &gt;1 = più caduta · &lt;1 = meno caduta<br/>
                   Usa il pannello TRUING (home) per calcolarlo automaticamente.
                 </div>
               </div>
             )}
-            <div style={{fontSize:8,color:"rgba(204,68,255,.45)",marginBottom:8}}>
+            <div style={{fontSize:11,color:"rgba(185,160,212,.45)",marginBottom:8}}>
               Inserisci le correzioni REALI misurate sul campo per ogni distanza ({unit==="MOA"?"MOA":"mrad"})
             </div>
             {/* Header tabella */}
             {(ep.truingPoints||[]).length>0&&(
               <div style={{display:"grid",gridTemplateColumns:"52px 1fr 1fr 28px",gap:4,marginBottom:4}}>
                 {["DIST","ALZO MIS.","DATA",""].map(h=>(
-                  <div key={h} style={{fontSize:6,color:"rgba(204,68,255,.4)",letterSpacing:".08em"}}>{h}</div>
+                  <div key={h} style={{fontSize:10,color:"rgba(185,160,212,.4)",letterSpacing:".08em"}}>{h}</div>
                 ))}
               </div>
             )}
@@ -3124,18 +3138,18 @@ export default function App(){
                 <input type="date" style={{...IN,fontSize:10}}
                   value={row.date||""}
                   onChange={e=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.map(r=>r.id===row.id?{...r,date:e.target.value}:r)}))}/>
-                <button style={{background:"transparent",border:"1px solid rgba(255,51,68,.3)",color:RED,
+                <button style={{background:"transparent",border:"1px solid rgba(239,106,82,.3)",color:RED,
                   borderRadius:4,cursor:"pointer",fontSize:14,lineHeight:1}}
                   onClick={()=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.filter(r=>r.id!==row.id)}))}>×</button>
               </div>
             ))}
             {(ep.truingPoints||[]).length===0&&(
-              <div style={{textAlign:"center",padding:"12px 0",color:"rgba(204,68,255,.25)",fontSize:8}}>
+              <div style={{textAlign:"center",padding:"12px 0",color:"rgba(185,160,212,.25)",fontSize:11}}>
                 Nessun punto inserito
               </div>
             )}
-            <button style={{width:"100%",padding:"10px",background:"rgba(204,68,255,.08)",
-              border:"1px solid rgba(204,68,255,.3)",color:PRP,fontFamily:"Orbitron,monospace",
+            <button style={{width:"100%",padding:"10px",background:"rgba(185,160,212,.08)",
+              border:"1px solid rgba(185,160,212,.3)",color:PRP,fontFamily:"'Saira Stencil One',sans-serif",
               fontSize:9,letterSpacing:".1em",cursor:"pointer",borderRadius:4,marginTop:4}}
               onClick={()=>setEditingProfile(p=>({...p,truingPoints:[...(p.truingPoints||[]),
                 {id:Date.now(),dist:100,measuredMrad:null,date:new Date().toISOString().slice(0,10),notes:""}]}))}>
@@ -3176,34 +3190,34 @@ export default function App(){
       {/* ═══ TAB SETUP ═══ */}
       {mainTab==="setup"&&(()=>{
         // Colori Setup — adattivi al tema corrente
-        const SB = dk ? "rgba(0,212,255,.9)" : "#007AFF"
+        const SB = dk ? "rgba(143,184,196,.9)" : "#007AFF"
         const ST = T.text
         const SG = T.textDim
-        const SF = dk ? "rgba(0,255,65,.04)" : "#F2F2F7"
-        const SL={fontSize:12,color:SB,fontFamily:"'IBM Plex Mono',monospace",letterSpacing:".05em",marginBottom:4,fontWeight:600}
+        const SF = dk ? "rgba(198,212,106,.04)" : "#F2F2F7"
+        const SL={fontSize:12,color:SB,fontFamily:"'Share Tech Mono',monospace",letterSpacing:".05em",marginBottom:4,fontWeight:600}
         const SC={background:T.card,border:`1px solid ${T.cardBorder}`,borderRadius:dk?4:12,padding:"16px",marginBottom:12,
           boxShadow:dk?"none":"0 1px 3px rgba(0,0,0,.06)"}
-        const SH={fontFamily:"'IBM Plex Mono',monospace",fontSize:13,color:ST,fontWeight:700,
+        const SH={fontFamily:"'Share Tech Mono',monospace",fontSize:13,color:ST,fontWeight:700,
           letterSpacing:".08em",marginBottom:14,paddingBottom:10,borderBottom:`1px solid ${T.cardBorder}`}
         const SI={background:T.inputBg,border:`1px solid ${T.inputBorder}`,borderRadius:dk?4:10,
-          color:T.inputText,fontFamily:"'IBM Plex Mono',monospace",fontSize:14,padding:"11px 14px",
+          color:T.inputText,fontFamily:"'Share Tech Mono',monospace",fontSize:14,padding:"11px 14px",
           width:"100%",boxSizing:"border-box",minHeight:44,outline:"none"}
         const SR={display:"flex",alignItems:"center",background:T.inputBg,
           border:`1px solid ${T.inputBorder}`,borderRadius:dk?4:10,overflow:"hidden"}
         const SRF={...SI,border:"none",background:"transparent",flex:1}
-        const SRU={fontSize:10,color:SG,fontFamily:"'IBM Plex Mono',monospace",
+        const SRU={fontSize:10,color:SG,fontFamily:"'Share Tech Mono',monospace",
           padding:"0 12px",alignSelf:"stretch",display:"flex",alignItems:"center",
           borderLeft:`1px solid ${T.inputBorder}`,background:SF}
         const SToggle=({val,onChange,label})=>(
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",
             padding:"12px 0",borderBottom:`1px solid ${T.cardBorder}`}}>
-            <span style={{color:ST,fontSize:14,fontFamily:"'IBM Plex Mono',monospace"}}>{label}</span>
+            <span style={{color:ST,fontSize:14,fontFamily:"'Share Tech Mono',monospace"}}>{label}</span>
             <div onClick={onChange} style={{width:51,height:31,borderRadius:16,cursor:"pointer",
-              position:"relative",background:val?(dk?"rgba(0,255,65,.35)":"#34C759"):(dk?"rgba(0,255,65,.08)":"rgba(120,120,128,.2)"),
-              border:`1px solid ${val?(dk?"rgba(0,255,65,.5)":"transparent"):(dk?"rgba(0,255,65,.15)":"transparent")}`,
+              position:"relative",background:val?(dk?"rgba(198,212,106,.35)":"#34C759"):(dk?"rgba(198,212,106,.08)":"rgba(120,120,128,.2)"),
+              border:`1px solid ${val?(dk?"rgba(198,212,106,.5)":"transparent"):(dk?"rgba(198,212,106,.15)":"transparent")}`,
               transition:"background .2s",flexShrink:0}}>
               <div style={{position:"absolute",top:2,left:val?22:2,width:27,height:27,borderRadius:"50%",
-                background:val?(dk?GRN:"#FFF"):(dk?"rgba(0,255,65,.6)":"#FFF"),transition:"left .2s",
+                background:val?(dk?GRN:"#FFF"):(dk?"rgba(198,212,106,.6)":"#FFF"),transition:"left .2s",
                 boxShadow:dk?"none":"0 2px 6px rgba(0,0,0,.25)"}}/>
             </div>
           </div>
@@ -3212,8 +3226,8 @@ export default function App(){
           <button onClick={onClick} style={{padding:"9px 18px",borderRadius:dk?4:20,cursor:"pointer",
             border:`2px solid ${active?T.accent:T.pillBorder}`,
             background:active?T.accent:"transparent",
-            color:active?(dk?"#020c04":"#FFF"):SG,
-            fontSize:13,fontFamily:"'IBM Plex Mono',monospace",fontWeight:active?700:400,...style}}>
+            color:active?(dk?"#12150d":"#FFF"):SG,
+            fontSize:13,fontFamily:"'Share Tech Mono',monospace",fontWeight:active?700:400,...style}}>
             {children}
           </button>
         )
@@ -3224,7 +3238,7 @@ export default function App(){
           <div style={SC}>
             <div style={SH}>ASPETTO</div>
             <div style={{display:"flex",gap:10}}>
-              {[["dark","DARK","#020c04"],["light","LIGHT","#F0F2F5"]].map(([val,label,bg])=>(
+              {[["dark","DARK","#12150d"],["light","LIGHT","#F0F2F5"]].map(([val,label,bg])=>(
                 <button key={val} onClick={()=>setTheme(val)}
                   style={{flex:1,padding:"16px 8px",borderRadius:dk?4:12,cursor:"pointer",
                     border:`2px solid ${theme===val?T.accent:T.cardBorder}`,
@@ -3241,14 +3255,14 @@ export default function App(){
                     <div style={{position:"absolute",top:20,left:4,right:4,height:6,borderRadius:2,
                       background:val==="dark"?grna(.08):"rgba(0,0,0,.04)"}}/>
                     <div style={{position:"absolute",bottom:0,left:0,right:0,height:9,
-                      background:val==="dark"?"#020c04":"#FFFFFF",
+                      background:val==="dark"?"#12150d":"#FFFFFF",
                       borderTop:`1px solid ${val==="dark"?grna(.1):"rgba(0,0,0,.08)"}`}}/>
                     {theme===val&&(
                       <div style={{position:"absolute",top:2,right:3,width:6,height:6,borderRadius:"50%",
                         background:val==="dark"?GRN:"#007AFF"}}/>
                     )}
                   </div>
-                  <span style={{fontSize:11,fontFamily:"Orbitron,monospace",
+                  <span style={{fontSize:11,fontFamily:"'Saira Stencil One',sans-serif",
                     color:theme===val?(val==="dark"?GRN:"#007AFF"):(val==="dark"?"rgba(255,255,255,.5)":"rgba(0,0,0,.35)"),
                     fontWeight:theme===val?700:400,letterSpacing:".1em"}}>
                     {label}
@@ -3278,8 +3292,8 @@ export default function App(){
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
                 {[["BC G7",ammoData.bc_g7],["MV",ammoData.mv+"m/s"],["PESO",ammoData.wGr+"gr"],["CAL.",ammoData.dMm+"mm"]].map(([l,v])=>(
                   <div key={l} style={{textAlign:"center",padding:"10px 4px",background:SF,borderRadius:8}}>
-                    <div style={{fontSize:9,color:SB,fontFamily:"'IBM Plex Mono',monospace",marginBottom:4}}>{l}</div>
-                    <div style={{fontSize:13,color:ST,fontFamily:"Orbitron,monospace",fontWeight:700}}>{v}</div>
+                    <div style={{fontSize:9,color:SB,fontFamily:"'Share Tech Mono',monospace",marginBottom:4}}>{l}</div>
+                    <div style={{fontSize:13,color:ST,fontFamily:"'Saira Stencil One',sans-serif",fontWeight:700}}>{v}</div>
                   </div>
                 ))}
               </div>
@@ -3337,7 +3351,7 @@ export default function App(){
                 <SBtn active={bcModel==="G1"} onClick={()=>setBcModel("G1")} style={{flex:1}}>G1</SBtn>
                 <SBtn active={bcModel==="CUSTOM"} onClick={()=>setBcModel("CUSTOM")} style={{flex:1}}>Custom</SBtn>
               </div>
-              <div style={{fontSize:9,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
+              <div style={{fontSize:9,color:SG,fontFamily:"'Share Tech Mono',monospace",marginTop:6}}>
                 Usato solo se il profilo attivo non specifica un proprio modello BC. Ogni profilo (Edit Profile → Model) ha priorità su questo toggle globale. G1/G7 usano le vere curve di drag standard; Custom usa la curva caratteristica .22LR validata contro Applied Ballistics.
               </div>
             </div>
@@ -3353,7 +3367,7 @@ export default function App(){
                 <div>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
                     <span style={{...SL,marginBottom:0}}>VOLUME</span>
-                    <span style={{color:SB,fontSize:12,fontFamily:"Orbitron,monospace"}}>{Math.round(audio.volume*100)}%</span>
+                    <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{Math.round(audio.volume*100)}%</span>
                   </div>
                   <input type="range" style={{width:"100%",accentColor:SB}} min={0} max={1} step={.05}
                     value={audio.volume} onChange={e=>setAudio(a=>({...a,volume:+e.target.value}))}/>
@@ -3361,7 +3375,7 @@ export default function App(){
                 <div>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
                     <span style={{...SL,marginBottom:0}}>FREQUENZA BIP</span>
-                    <span style={{color:SB,fontSize:12,fontFamily:"Orbitron,monospace"}}>{audio.beepFreq}Hz</span>
+                    <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{audio.beepFreq}Hz</span>
                   </div>
                   <input type="range" style={{width:"100%",accentColor:SB}} min={220} max={1760} step={110}
                     value={audio.beepFreq} onChange={e=>setAudio(a=>({...a,beepFreq:+e.target.value}))}/>
@@ -3369,14 +3383,14 @@ export default function App(){
                 <div>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
                     <span style={{...SL,marginBottom:0}}>DURATA BIP</span>
-                    <span style={{color:SB,fontSize:12,fontFamily:"Orbitron,monospace"}}>{Math.round(audio.beepDur*1000)}ms</span>
+                    <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{Math.round(audio.beepDur*1000)}ms</span>
                   </div>
                   <input type="range" style={{width:"100%",accentColor:SB}} min={.05} max={.5} step={.05}
                     value={audio.beepDur} onChange={e=>setAudio(a=>({...a,beepDur:+e.target.value}))}/>
                 </div>
                 <button onClick={()=>playBeep(audio.beepFreq,audio.beepDur,1)}
                   style={{padding:"11px",borderRadius:10,border:`1px solid ${SB}`,background:"transparent",
-                    color:SB,fontFamily:"'IBM Plex Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
+                    color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
                   ▶ TEST BIP
                 </button>
               </div>
@@ -3390,13 +3404,13 @@ export default function App(){
               <div>
                 <div style={{...SL,marginBottom:6}}>VOCE ITALIANA</div>
                 {availableItVoices.length===0?(
-                  <div style={{fontSize:11,color:SG,fontFamily:"'IBM Plex Mono',monospace"}}>
+                  <div style={{fontSize:11,color:SG,fontFamily:"'Share Tech Mono',monospace"}}>
                     Nessuna voce it-IT trovata dal browser (riprova dopo aver aperto l'app almeno una volta).
                   </div>
                 ):(
                   <select value={ttsVoiceURI||""} onChange={e=>setTtsVoiceURI(e.target.value)}
                     style={{width:"100%",padding:"10px",borderRadius:8,background:SF,
-                      color:ST,border:"1px solid rgba(255,255,255,.1)",fontFamily:"'IBM Plex Mono',monospace",fontSize:12}}>
+                      color:ST,border:"1px solid rgba(255,255,255,.1)",fontFamily:"'Share Tech Mono',monospace",fontSize:12}}>
                     {availableItVoices.map(v=>(
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.name}{/enhanced|premium|neural/i.test(v.name)?" ★":""}
@@ -3404,21 +3418,21 @@ export default function App(){
                     ))}
                   </select>
                 )}
-                <div style={{fontSize:9,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginTop:6}}>
+                <div style={{fontSize:9,color:SG,fontFamily:"'Share Tech Mono',monospace",marginTop:6}}>
                   ★ = qualità superiore (Enhanced/Premium/Neural). Se non ne vedi nessuna con ★: iOS Impostazioni → Accessibilità → Contenuto vocale → Voci → Italiano → scarica una voce "Migliorata/Premium" (una tantum, ~100-200MB, poi funziona offline). La voce di sistema di default è quella compatta e suona robotica.
                 </div>
               </div>
               <div>
                 <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
                   <span style={{...SL,marginBottom:0}}>VELOCITÀ</span>
-                  <span style={{color:SB,fontSize:12,fontFamily:"Orbitron,monospace"}}>{ttsRate.toFixed(2)}×</span>
+                  <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{ttsRate.toFixed(2)}×</span>
                 </div>
                 <input type="range" style={{width:"100%",accentColor:SB}} min={0.7} max={1.4} step={.05}
                   value={ttsRate} onChange={e=>setTtsRate(+e.target.value)}/>
               </div>
               <button onClick={()=>speak("Vega pronta. Alza 1 virgola 8 MOA, vento 0 virgola 4 a destra.",true)}
                 style={{padding:"11px",borderRadius:10,border:`1px solid ${SB}`,background:"transparent",
-                  color:SB,fontFamily:"'IBM Plex Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
+                  color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
                 ▶ TEST VOCE
               </button>
             </div>
@@ -3437,8 +3451,8 @@ export default function App(){
               <button key={p.name} onClick={()=>{setAmmoGroup(p.grp);setAmmoKey(p.ammo);setScopeH(p.h);setZeroM(p.z)}}
                 style={{width:"100%",textAlign:"left",padding:"12px 14px",marginBottom:6,
                   background:SF,border:"none",borderRadius:10,cursor:"pointer",minHeight:44}}>
-                <div style={{fontSize:13,color:ST,fontFamily:"'IBM Plex Mono',monospace",fontWeight:600}}>{p.name}</div>
-                <div style={{fontSize:10,color:SG,marginTop:3,fontFamily:"'IBM Plex Mono',monospace"}}>
+                <div style={{fontSize:13,color:ST,fontFamily:"'Share Tech Mono',monospace",fontWeight:600}}>{p.name}</div>
+                <div style={{fontSize:10,color:SG,marginTop:3,fontFamily:"'Share Tech Mono',monospace"}}>
                   {p.ammo} · h={p.h}cm · zero {p.z}m
                 </div>
               </button>
@@ -3448,7 +3462,7 @@ export default function App(){
           {/* Comandi vocali */}
           <div style={SC}>
             <div style={SH}>COMANDI VOCALI</div>
-            <div style={{fontSize:11,color:SG,fontFamily:"'IBM Plex Mono',monospace",marginBottom:10}}>
+            <div style={{fontSize:11,color:SG,fontFamily:"'Share Tech Mono',monospace",marginBottom:10}}>
               Dì "Vega" + comando, oppure parole rapide durante stage attivo
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:0}}>
@@ -3461,8 +3475,8 @@ export default function App(){
                 ["Vega + comando","comandi estesi"]].map(([c,d])=>(
                 <div key={c} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",
                   borderBottom:`1px solid ${SF}`}}>
-                  <span style={{color:SB,fontFamily:"'IBM Plex Mono',monospace",fontSize:12,fontWeight:700}}>{c}</span>
-                  <span style={{color:SG,fontSize:11,fontFamily:"'IBM Plex Mono',monospace",textAlign:"right"}}>{d}</span>
+                  <span style={{color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:12,fontWeight:700}}>{c}</span>
+                  <span style={{color:SG,fontSize:11,fontFamily:"'Share Tech Mono',monospace",textAlign:"right"}}>{d}</span>
                 </div>
               ))}
             </div>
@@ -3470,7 +3484,7 @@ export default function App(){
 
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
-            fontFamily:"'IBM Plex Mono',monospace"}}>
+            fontFamily:"'Share Tech Mono',monospace"}}>
             V·E·G·A v4 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
@@ -3481,7 +3495,7 @@ export default function App(){
     {/* ═══ STATUS BAR ═══ */}
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
-      justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:7}}>
+      justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
       <span style={{color:T.textDim}}>V·E·G·A v4</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}

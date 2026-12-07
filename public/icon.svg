@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+<defs>
+<radialGradient id="g" cx="50%" cy="50%" r="60%"><stop offset="0" stop-color="#2a3219"/><stop offset="1" stop-color="#12150d"/></radialGradient>
+<pattern id="p" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" stroke="#c6d46a" stroke-opacity=".07" stroke-width="1"/></pattern>
+</defs>
+<rect width="512" height="512" fill="#171c10"/>
+<rect width="512" height="512" fill="url(#p)"/>
+<path d="M40 112V40H112M400 40H472V112M472 400V472H400M112 472H40V400" stroke="#8d9a5b" stroke-width="8"/>
+<path d="M256 52L460 256L256 460L52 256Z" stroke="#c6d46a" stroke-width="10"/>
+<path d="M256 112L400 256L256 400L112 256Z" stroke="#4a5535" stroke-width="4" stroke-dasharray="6 10"/>
+<path d="M256 16V104M256 408V496M16 256H104M408 256H496" stroke="#dccfa6" stroke-width="8"/>
+<path d="M236 76H276M236 130H276M236 382H276M236 436H276M76 236V276M130 236V276M382 236V276M436 236V276" stroke="#dccfa6" stroke-width="4"/>
+<path d="M256 168L274 238L344 256L274 274L256 344L238 274L168 256L238 238Z" fill="#f0b429"/>
+<circle cx="256" cy="256" r="9" fill="#12150d"/>
+</svg>

@@ -5,7 +5,11 @@
   "scope": "/vega-pwa/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#020c04",
-  "theme_color": "#00ff41",
-  "icons": [{"src": "/vega-pwa/vega.jpg","sizes": "512x512","type": "image/jpeg","purpose": "any maskable"}]
+  "background_color": "#12150d",
+  "theme_color": "#12150d",
+  "icons": [
+    {"src": "/vega-pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/vega-pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/vega-pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
 }
