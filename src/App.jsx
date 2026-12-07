@@ -620,10 +620,10 @@ function WindRose({angle, setAngle}){
   return(
     <svg ref={ref} width={70} height={70} viewBox="-35 -35 70 70"
       onClick={handle} onTouchEnd={handle} style={{cursor:"crosshair",flexShrink:0}}>
-      <circle cx={0} cy={0} r={30} fill="none" stroke={grna(.15)} strokeWidth={1}/>
+      <circle cx={0} cy={0} r={30} fill="none" stroke={_grna(.15)} strokeWidth={1}/>
       {[0,90,180,270].map(a=>{
         const x=Math.sin(a*Math.PI/180)*34, y=-Math.cos(a*Math.PI/180)*34
-        return<text key={a} x={x} y={y+3} textAnchor="middle" fill={grna(.3)} fontSize={7} fontFamily="monospace">
+        return<text key={a} x={x} y={y+3} textAnchor="middle" fill={_grna(.3)} fontSize={7} fontFamily="monospace">
           {["N","E","S","O"][a/90]}
         </text>
       })}
