@@ -865,6 +865,14 @@ export default function App(){
 
   // ── Solver ──
   const [dist,      setDist]      = useState(150)
+  const [distDraft, setDistDraft] = useState(null)   // testo digitato nel campo distanza (null = mostra il valore reale)
+  const [recentD,   setRecentD]   = useState([100,125,150,200]) // ultime distanze impostate
+  const commitDist = (v)=>{
+    const mx = zeroM<=50?500:2000
+    const d = Math.max(10,Math.min(mx,Math.round(+v||0)))
+    setDist(d)
+    setRecentD(r=>[d,...r.filter(x=>x!==d)].slice(0,4))
+  }
   const [sol,       setSol]       = useState(null)
   const [rangeCard, setRangeCard] = useState([])
   const [pulse,     setPulse]     = useState(false)
@@ -1804,57 +1812,78 @@ export default function App(){
       {/* ═══ HOME — 4 Widget ═══ */}
       {mainTab==="home"&&!activePanel&&(
         <>
-          {/* Chip distanza rapida — in cima, come nel mockup */}
-          {rangeCard.length>0&&(
-            <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2,marginBottom:8,WebkitOverflowScrolling:"touch"}}>
-              {rangeCard.map(r=>(
-                <div key={r.dist} onClick={()=>setDist(r.dist)} style={{
-                  flex:"0 0 auto",minWidth:46,
-                  background:r.dist===dist?(dk?"rgba(198,212,106,.14)":"rgba(255,200,50,.35)"):(dk?"rgba(198,212,106,.03)":"rgba(255,210,80,.1)"),
-                  border:`1.5px solid ${r.dist===dist?(dk?GRN:"rgba(180,140,0,.5)"):(dk?"rgba(198,212,106,.1)":"rgba(180,140,0,.18)")}`,
-                  padding:"6px 4px",textAlign:"center",cursor:"pointer",borderRadius:14,
-                  WebkitTapHighlightColor:"transparent"}}>
-                  <div style={{fontSize:11,color:dk?"rgba(198,212,106,.4)":"#1C1C1E"}}>{r.dist}m</div>
-                  <div className="orb" style={{fontSize:12,color:r.supersonic===false?AMB:(dk?T.grn:"#1C1C1E")}}>{signU(r.dropMoa??0,1)}</div>
-                </div>
-              ))}
+          {/* STATUS STRIP + PROFILO ATTIVO — come nel mockup */}
+          <div className="mn" style={{display:"flex",gap:14,alignItems:"center",borderTop:"1px solid #38412a",borderBottom:"1px solid #38412a",padding:"5px 0",marginBottom:8,fontSize:11,color:"#9aa07a",letterSpacing:".14em",fontFamily:"'Share Tech Mono',monospace"}}>
+            <span style={{display:"flex",alignItems:"center",gap:5,color:GRN}}><i style={{width:7,height:7,background:GRN,display:"inline-block"}}/>SYS OK</span>
+            <span style={{display:"flex",alignItems:"center",gap:5,color:bleConnected?CYN:"#6b7352"}}><i style={{width:7,height:7,background:bleConnected?CYN:"#6b7352",display:"inline-block"}}/>CALYPSO</span>
+            <span style={{display:"flex",alignItems:"center",gap:5,color:voiceHealth==="dead"?RED:AMB}}><i style={{width:7,height:7,background:voiceHealth==="dead"?RED:AMB,display:"inline-block"}}/>{voiceHealth==="dead"?"MIC OFF":"VOX ARMATO"}</span>
+            <span style={{marginLeft:"auto"}}>{new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"short"}).replace(".","").toUpperCase()} {new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}</span>
+          </div>
+          <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginBottom:8}}>
+            <div style={{minWidth:0}}>
+              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>PROFILO ATTIVO</div>
+              <div style={{fontSize:20,fontWeight:700,letterSpacing:".06em",marginTop:2,fontFamily:"'Barlow Condensed',sans-serif",color:"#dccfa6",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeProfile?.name??ammoKey}</div>
             </div>
-          )}
-
-          {/* WIDGET SOLUZIONE — hero a piena larghezza */}
+            <div style={{fontSize:12,color:"#9aa07a",textAlign:"right",lineHeight:1.5,fontFamily:"'Share Tech Mono',monospace",flexShrink:0}}>
+              ZERO {zeroM} M · h {scopeH} CM<br/>MV <span style={{color:wx.mv?CYN:"#9aa07a"}}>{wx.mv??ammoData?.mv} M/S{wx.mv?" ✓":""}</span> · BC G7 {ammoData?.bc_g7}
+            </div>
+          </div>
+          {/* 01 SOLUZIONE — hero a piena larghezza */}
           <div style={{marginBottom:8}}>
-            <Widget label="SOLUZIONE" color={T.grn} onClick={()=>setActivePanel("solver")} active={!!sol} badge={unit}>
+            <div className={"brk-w"+(pulse?" pulse-sol":"")} onClick={()=>setActivePanel("solver")} style={{"--c":sol?GRN:"#8d9a5b",border:"1px solid #38412a",padding:"12px 14px",cursor:"pointer",display:"flex",flexDirection:"column",gap:12,userSelect:"none",WebkitTapHighlightColor:"transparent"}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>
+                <span><b style={{color:GRN,fontWeight:600}}>01</b> // SOLUZIONE</span>
+                <span style={{color:"#dccfa6",fontSize:15,fontFamily:"'Share Tech Mono',monospace"}}>{dist} M</span>
+              </div>
               {sol?(
-                <div className={pulse?"pulse-sol":""} style={{textAlign:"center",width:"100%",paddingTop:6}}>
-                  <div key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:40,lineHeight:1,color:sol.dropMoa>=0?T.grn:AMB}}>{signU(sol.dropMoa)}</div>
-                  <div style={{fontSize:10,color:grna(.4),marginBottom:6}}>{unitLbl} ALZO</div>
-                  <div key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:20,color:Math.abs(sol.windMoa)>0.5?CYN:(dk?"rgba(198,212,106,.4)":CYN)}}>{signU(sol.windMoa)}</div>
-                  <div style={{fontSize:10,color:"rgba(143,184,196,.4)",marginBottom:4}}>{unitLbl} VENTO</div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:10,maxWidth:280,marginLeft:"auto",marginRight:"auto"}}>
-                    {[[dist+"m","dist"],[sol.tofMs+"ms","TOF"],
-                      [(wx.mv??ammoData?.mv)+"m/s","MV"],
-                      [U.en(sol.eneJ,units)+" "+U.enL(units),"energia"]].map(([v,l])=>(
-                      <div key={l} style={{textAlign:"center",border:`1px solid ${grna(.15)}`,borderRadius:8,padding:"8px 4px"}}>
-                        <div className="orb" style={{fontSize:13,color:l==="MV"&&wx.mv?CYN:T.grn}}>{v}</div>
-                        <div style={{fontSize:10,color:l==="MV"&&wx.mv?"rgba(143,184,196,.4)":grna(.3)}}>{l}{l==="MV"&&wx.mv?" ✓":""}</div>
+                <>
+                  <div style={{display:"flex",gap:14,alignItems:"center"}}>
+                    <svg width="96" height="96" viewBox="-54 -54 108 108" aria-hidden="true" fill="none" strokeWidth="1" style={{flexShrink:0}}>
+                      <circle r="50" stroke="#4a5535"/><circle r="30" stroke="#38412a" strokeDasharray="2 4"/>
+                      <path d="M-50 0H50M0 -50V50" stroke="#8d9a5b"/>
+                      <path d="M-4 -20h8M-4 -10h8M-4 10h8M-4 20h8M-4 30h8M-4 40h8M-20 -4v8M-10 -4v8M10 -4v8M20 -4v8" stroke="#dccfa6"/>
+                      <path d="M0 0V30" stroke={GRN} strokeDasharray="2 2"/><circle cy="30" r="5" stroke={GRN} strokeWidth="1.5"/>
+                      <circle cx={Math.max(-40,Math.min(40,sol.windMoa*10))} cy="30" r="2" fill={CYN} stroke="none"/>
+                    </svg>
+                    <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:2,whiteSpace:"nowrap"}}>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>ALZO</div>
+                      <div style={{display:"flex",alignItems:"baseline",gap:6}}>
+                        <span key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:44,lineHeight:1,color:sol.dropMoa>=0?GRN:AMB}}>{signU(sol.dropMoa)}</span>
+                        <span style={{fontSize:14,fontWeight:700,letterSpacing:".1em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} ↑</span>
+                      </div>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginTop:6,fontFamily:"'Barlow Condensed',sans-serif"}}>DERIVA VENTO</div>
+                      <div style={{display:"flex",alignItems:"baseline",gap:6}}>
+                        <span key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:28,lineHeight:1,color:CYN}}>{signU(sol.windMoa)}</span>
+                        <span style={{fontSize:14,fontWeight:700,letterSpacing:".1em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} →</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8}}>
+                    {[["TOF",sol.tofMs,"MS"],["VEL",sol.velMs??"—","M/S"],["ENERGIA",U.en(sol.eneJ,units),U.enL(units)]].map(([l,v,u])=>(
+                      <div key={l} style={{borderTop:"1px solid #4a5535",paddingTop:4}}>
+                        <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>{l}</div>
+                        <div style={{fontSize:18,fontFamily:"'Share Tech Mono',monospace",color:"#dccfa6"}}>{v}<span style={{fontSize:11,color:"#9aa07a"}}> {u}</span></div>
                       </div>
                     ))}
+                    <div style={{borderTop:`1px solid ${sol.supersonic?"#4a5535":AMB}`,paddingTop:4}}>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:sol.supersonic?"#9aa07a":AMB,fontFamily:"'Barlow Condensed',sans-serif"}}>STATO</div>
+                      <div style={{fontSize:15,paddingTop:2,fontFamily:"'Share Tech Mono',monospace",color:sol.supersonic?GRN:AMB}}>{sol.supersonic?"SUPERS.":"SUBSON."}</div>
+                    </div>
                   </div>
-                  {!sol.supersonic&&<div style={{fontSize:10,color:AMB,marginTop:3}}>⚠ SUBSONICO</div>}
-                  <div style={{display:"flex",justifyContent:"flex-end",marginTop:2}}>
-                    <span style={{fontSize:10,color:(activeProfile?.bcModel||bcModel)==="G1"?AMB:GRN,fontFamily:"'Saira Stencil One',sans-serif",opacity:.7}}>
+                  <div style={{display:"flex",justifyContent:"flex-end"}}>
+                    <span style={{fontSize:11,color:(activeProfile?.bcModel||bcModel)==="G1"?AMB:GRN,fontFamily:"'Saira Stencil One',sans-serif",opacity:.8}}>
                       {activeProfile?.bcModel||bcModel}{truingDF(activeProfile)!==1&&" · TRUED"}
                     </span>
                   </div>
-                </div>
+                </>
               ):(
-                <div style={{color:grna(.2),fontSize:20}}>—</div>
+                <div style={{textAlign:"center",color:"#6b7352",fontSize:20,padding:"20px 0"}}>—</div>
               )}
-            </Widget>
+            </div>
           </div>
 
           {/* Riga secondaria — Bersaglio / Vento / Timer */}
-          <div className="widget-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,marginBottom:8}}>
+          <div className="widget-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
 
             {/* WIDGET BERSAGLIO */}
             <Widget label="BERSAGLIO" color={stageActive?AMB:stagePending?CYN:gara?PRP:AMB}
@@ -1954,7 +1983,6 @@ export default function App(){
               )})()}
               {shotDetect&&<div style={{fontSize:10,color:RED,textAlign:"center",marginTop:2}}>🎙 {audioDb}dB</div>}
             </Widget>
-          </div>
 
           {/* WIDGET TRUING — piena larghezza */}
           {(()=>{
@@ -1974,7 +2002,7 @@ export default function App(){
               }
               const hasTruing=prof?.useTruing&&prof?.customDragFactor&&prof.customDragFactor!==1
               return(
-                <div style={{gridColumn:"1/-1"}}>
+                <div>
                   <Widget label="TRUING" color={PRP} onClick={()=>setActivePanel("truing")}
                     active={hasTruing} badge={nPts>0?`${nPts}pt`:null}>
                     <div style={{width:"100%",paddingTop:4,paddingBottom:2}}>
@@ -2008,22 +2036,59 @@ export default function App(){
                 </div>
               )
             })()}
+          </div>
 
-          {/* Profilo attivo + slider dist */}
-          <div className="card">
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-              <div style={{minWidth:0,flex:1}}>
-                <div style={{fontSize:9,color:T.grn,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-                  {activeProfile?.name??ammoKey}
-                </div>
-                <div style={{fontSize:10,color:dk?"rgba(198,212,106,.35)":T.textDim,marginTop:1}}>
-                  BC:{ammoData?.bc_g7} · MV:<span style={{color:wx.mv?CYN:T.grn}}>{wx.mv??ammoData?.mv}m/s{wx.mv?' ✓':''}</span> · ◎{zeroM}m
-                </div>
+          {/* 06 RANGE CARD */}
+          {rangeCard.length>0&&(
+            <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 10px 12px",marginBottom:8}}>
+              <div style={{display:"flex",justifyContent:"space-between",fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginBottom:6,fontFamily:"'Barlow Condensed',sans-serif"}}>
+                <span><b style={{color:GRN,fontWeight:600}}>06</b> // RANGE CARD</span><span>{unit}</span>
+              </div>
+              <div style={{display:"grid",gridAutoFlow:"column",gridAutoColumns:"calc((100% - 24px)/9)",gap:3,overflowX:"auto",WebkitOverflowScrolling:"touch"}}>
+                {rangeCard.map(r=>(
+                  <div key={r.dist} onClick={()=>commitDist(r.dist)} style={{
+                    border:`1px solid ${r.dist===dist?GRN:"#38412a"}`,background:r.dist===dist?"#232a18":"transparent",
+                    padding:"3px 0",textAlign:"center",cursor:"pointer",minWidth:0}}>
+                    <div style={{fontSize:11,color:r.dist===dist?GRN:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>{r.dist}</div>
+                    <div style={{fontSize:13,fontFamily:"'Share Tech Mono',monospace",color:r.supersonic===false?AMB:(r.dist===dist?GRN:"#dccfa6")}}>{(r.dropMoa??0).toFixed(1)}</div>
+                  </div>
+                ))}
               </div>
             </div>
-            <div className="lbl">DISTANZA — <span className="orb" style={{fontSize:13,color:T.grn}}>{dist}m</span></div>
-            <input type="range" className="vg-range" min={10} max={zeroM<=50?500:2000} value={dist}
-              onChange={e=>setDist(+e.target.value)}/>
+          )}
+
+          {/* DISTANZA BERSAGLIO — tastierino numerico + step */}
+          <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px 12px",marginBottom:8,display:"flex",flexDirection:"column",gap:8}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>
+              <span>DISTANZA BERSAGLIO</span><span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>TAP = TASTIERINO</span>
+            </div>
+            <div style={{display:"flex",gap:6,alignItems:"center"}}>
+              {[-25,-5].map(d=>(
+                <button key={d} aria-label={`${d} metri`} onClick={()=>commitDist(dist+d)}
+                  style={{width:44,height:52,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:14,cursor:"pointer"}}>{d}</button>
+              ))}
+              <label style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"#232a18",display:"flex",alignItems:"center",justifyContent:"center",gap:6,minWidth:0}}>
+                <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label="Distanza in metri"
+                  value={distDraft??String(dist)}
+                  onFocus={e=>{setDistDraft("");e.target.select&&e.target.select()}}
+                  onChange={e=>setDistDraft(e.target.value.replace(/\D/g,"").slice(0,4))}
+                  onBlur={()=>{if(distDraft!==null&&distDraft!=="")commitDist(+distDraft);setDistDraft(null)}}
+                  onKeyDown={e=>{if(e.key==="Enter")e.target.blur()}}
+                  style={{width:76,border:0,background:"transparent",outline:0,textAlign:"right",fontFamily:"'Saira Stencil One',sans-serif",fontSize:30,color:GRN,padding:0}}/>
+                <span style={{fontSize:16,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>M</span>
+              </label>
+              {[5,25].map(d=>(
+                <button key={d} aria-label={`+${d} metri`} onClick={()=>commitDist(dist+d)}
+                  style={{width:44,height:52,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:14,cursor:"pointer"}}>+{d}</button>
+              ))}
+            </div>
+            <div style={{display:"flex",gap:6,alignItems:"center"}}>
+              <span style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginRight:2,fontFamily:"'Barlow Condensed',sans-serif"}}>RECENTI</span>
+              {recentD.map(d=>(
+                <button key={d} onClick={()=>commitDist(d)}
+                  style={{height:44,flex:1,border:`1px solid ${d===dist?GRN:"#38412a"}`,background:"transparent",color:d===dist?GRN:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:15,cursor:"pointer",minWidth:0}}>{d}</button>
+              ))}
+            </div>
           </div>
 
           {stageActive&&(
