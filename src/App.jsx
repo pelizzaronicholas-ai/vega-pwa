@@ -873,6 +873,16 @@ export default function App(){
     setDist(d)
     setRecentD(r=>[d,...r.filter(x=>x!==d)].slice(0,4))
   }
+  // ── Editor stage personale ──
+  const [bName, setBName] = useState("")
+  const [bPar,  setBPar]  = useState("90")
+  const [bRows, setBRows] = useState([{id:1,dist:100,shots:1,pos:"Prono"}])
+  const buildStage = ()=>{
+    const targets=bRows.map((r,i)=>({id:i+1,dist:Math.max(10,Math.min(2000,+r.dist||0)),shots:r.shots,pos:r.pos})).filter(t=>t.dist>=10)
+    if(!targets.length)return null
+    const n=stages.filter(x=>x.id>5).length+1
+    return{id:Date.now(),name:bName.trim()||`Stage ${n}`,desc:`${targets.length} bersagli`,par:+bPar||90,targets}
+  }
   const [sol,       setSol]       = useState(null)
   const [rangeCard, setRangeCard] = useState([])
   const [pulse,     setPulse]     = useState(false)
@@ -1606,6 +1616,8 @@ export default function App(){
   }
 
   const timerColor = timerLeft!==null?(timerLeft<=10?RED:timerLeft<=30?AMB:T.grn):T.grn
+  // Vista Stage a schermo pieno (come nel mockup): briefing (pending) o stage in corso
+  const runView = !activePanel && mainTab==="home" && !!currentStage && ((stageActive&&!!curTarget)||stagePending)
   // ── Derived ──
   const ammoData   = FLAT[ammoKey]
   const vdotColor  = voiceHealth==="dead"?RED:voiceState==="waiting"?AMB:voiceState==="speaking"?CYN:grna(.4)
@@ -1768,7 +1780,7 @@ export default function App(){
     )}
 
     {/* ═══ STAGE BAR — pending (briefing, attesa GO) ═══ */}
-    {stagePending&&currentStage&&!activePanel&&mainTab==="home"&&(
+    {false&&stagePending&&currentStage&&!activePanel&&mainTab==="home"&&(
       <div style={{padding:"6px 12px",background:"rgba(26,31,19,.97)",borderBottom:`1px solid ${CYN}44`,
         display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
         <div style={{flex:1,minWidth:0}}>
@@ -1786,7 +1798,7 @@ export default function App(){
     )}
 
     {/* ═══ STAGE BAR — attivo (timer in corso) ═══ */}
-    {stageActive&&curTarget&&!activePanel&&mainTab==="home"&&(
+    {false&&stageActive&&curTarget&&!activePanel&&mainTab==="home"&&(
       <div style={{padding:"6px 12px",background:"rgba(26,31,19,.95)",borderBottom:`1px solid ${AMB}44`,
         display:"flex",gap:8,alignItems:"center",flexShrink:0}}>
         <div style={{flex:1,minWidth:0}}>
@@ -1810,7 +1822,120 @@ export default function App(){
     <div className={`scroll-panel${activePanel?" panel-in":""}`} key={activePanel||"home"} style={{animation:activePanel?"none":"fadeUp .2s ease"}}>
 
       {/* ═══ HOME — 4 Widget ═══ */}
-      {mainTab==="home"&&!activePanel&&(
+      {/* ═══ STAGE A SCHERMO PIENO — come nel mockup ═══ */}
+      {runView&&(()=>{
+        const tg=currentStage.targets
+        const totShots=tg.reduce((a,t)=>a+(t.shots||0),0)
+        const nextT=tg[tgtIdx+1]
+        const nextSol=nextT?physSolve(nextT.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile)):null
+        const secs=timerSecs||currentStage.par||90
+        const left=timerLeft??secs
+        const pct=Math.max(0,Math.min(1,left/secs))
+        const LBL={fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}
+        const tc=stageActive?timerColor:CYN
+        const mic=audioDb>-100?Math.max(0,Math.min(100,(audioDb+60)/60*100)):0
+        return(
+          <div style={{display:"flex",flexDirection:"column",gap:10,minHeight:"100%"}}>
+            <div style={{height:10,margin:"-12px -12px 0",background:"repeating-linear-gradient(-45deg,#f0b429 0 10px,#12150d 10px 20px)"}}/>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+              <div style={{minWidth:0}}>
+                <div style={{margin:0,fontSize:20,letterSpacing:".1em",lineHeight:1.05,fontFamily:"'Saira Stencil One',sans-serif",color:"#dccfa6",textTransform:"uppercase",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{currentStage.name}</div>
+                <div style={{fontSize:11,color:"#9aa07a",marginTop:4,fontFamily:"'Share Tech Mono',monospace"}}>{totShots} COLPI · {tg.length} BERSAGLI · PAR {currentStage.par??secs} S</div>
+              </div>
+              <div style={{display:"flex",alignItems:"center",gap:6,border:`1px solid ${stageActive?AMB:CYN}`,padding:"4px 8px",color:stageActive?AMB:CYN,fontWeight:700,fontSize:13,letterSpacing:".16em",flexShrink:0,fontFamily:"'Barlow Condensed',sans-serif"}}>
+                <i style={{width:8,height:8,background:stageActive?AMB:CYN,display:"block"}}/>{stageActive?"IN CORSO":"PRONTO"}
+              </div>
+            </div>
+            <div style={{display:"flex",gap:4,alignItems:"center"}}>
+              {tg.map((t,i)=>(
+                <i key={t.id} style={{flex:i===tgtIdx&&stageActive?2:1,height:i===tgtIdx&&stageActive?10:6,display:"block",
+                  background:!stageActive?"#38412a":i<tgtIdx?GRN:i===tgtIdx?AMB:"#38412a"}}/>
+              ))}
+              <span style={{fontSize:12,color:"#9aa07a",marginLeft:6,fontFamily:"'Share Tech Mono',monospace"}}>{stageActive?tgtIdx+1:0}/{tg.length}</span>
+            </div>
+            <div className="brk-w" style={{"--c":tc,border:"1px solid #38412a",padding:"10px 14px 12px"}}>
+              <div style={{...LBL,display:"flex",justifyContent:"space-between"}}>
+                <span><b style={{color:GRN,fontWeight:600}}>TIMER</b> // RESIDUO</span>
+                <span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>ALERT 30 · 10</span>
+              </div>
+              <div style={{fontSize:76,lineHeight:1,textAlign:"center",color:tc,marginTop:8,fontFamily:"'Share Tech Mono',monospace",
+                animation:stageActive&&timerLeft!=null&&timerLeft<=10?"timerWarn .5s ease-in-out infinite":"none"}}>{fmtTime(left)}</div>
+              <div style={{position:"relative",height:22,marginTop:6}}>
+                <div style={{position:"absolute",left:0,right:0,top:4,height:6,background:"#38412a"}}/>
+                <div style={{position:"absolute",left:0,width:`${pct*100}%`,top:4,height:6,background:tc,transition:"width .9s linear"}}/>
+                {[30,10].filter(a=>a<secs).map(a=>(
+                  <div key={a} style={{position:"absolute",left:`${a/secs*100}%`,top:0,fontSize:11,color:"#9aa07a",borderLeft:"1px solid #9aa07a",paddingLeft:3,height:22,lineHeight:"32px",fontFamily:"'Share Tech Mono',monospace"}}>{a}</div>
+                ))}
+              </div>
+            </div>
+            {curTarget&&(
+              <div className="brk-w" style={{"--c":AMB,border:"1px solid #38412a",padding:"10px 14px 12px",display:"flex",flexDirection:"column",minHeight:140}}>
+                <div style={{...LBL,display:"flex",justifyContent:"space-between"}}>
+                  <span><b style={{color:AMB,fontWeight:600}}>BERSAGLIO</b> // {stageActive?"ATTIVO":"PRIMO"}</span>
+                  <span style={{color:"#dccfa6",fontSize:13,letterSpacing:".14em",textTransform:"uppercase"}}>{curTarget.pos}</span>
+                </div>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:6}}>
+                  <div style={{fontSize:64,lineHeight:1,color:AMB,fontFamily:"'Saira Stencil One',sans-serif"}}>T{curTarget.id}</div>
+                  <div style={{fontSize:44,lineHeight:1,fontFamily:"'Share Tech Mono',monospace",color:"#dccfa6"}}>{curTarget.dist}<span style={{fontSize:20,color:"#9aa07a"}}> M</span></div>
+                </div>
+                <div style={{display:"flex",alignItems:"center",gap:8,marginTop:"auto",paddingTop:8}}>
+                  {Array.from({length:curTarget.shots},(_,i)=>{
+                    const on=stageActive?i<shotsLeft:true
+                    return <i key={i} style={{width:24,height:24,display:"block",background:on?AMB:"transparent",border:on?"none":`1px solid ${AMB}`,boxSizing:"border-box"}}/>
+                  })}
+                  <span style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#9aa07a",marginLeft:4,fontFamily:"'Barlow Condensed',sans-serif"}}>{stageActive?`${shotsLeft} COLPI RIMASTI`:`${curTarget.shots} COLPI`}</span>
+                </div>
+              </div>
+            )}
+            {curSol&&(
+              <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10}}>
+                <div className="brk-w" style={{"--c":GRN,border:"1px solid #38412a",padding:"10px 12px",minHeight:100}}>
+                  <div style={LBL}>ALZO</div>
+                  <div style={{fontSize:42,lineHeight:1,color:curSol.dropMoa>=0?GRN:AMB,marginTop:6,whiteSpace:"nowrap",fontFamily:"'Saira Stencil One',sans-serif"}}>{signU(curSol.dropMoa)}</div>
+                  <div style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} ↑</div>
+                </div>
+                <div className="brk-w" style={{"--c":CYN,border:"1px solid #38412a",padding:"10px 12px",minHeight:100}}>
+                  <div style={LBL}>VENTO</div>
+                  <div style={{fontSize:42,lineHeight:1,color:CYN,marginTop:6,whiteSpace:"nowrap",fontFamily:"'Saira Stencil One',sans-serif"}}>{signU(curSol.windMoa)}</div>
+                  <div style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} → <span style={{color:"#9aa07a"}}>{wx.wind.toFixed(1)} M/S</span></div>
+                </div>
+              </div>
+            )}
+            <div style={{border:"1px dashed #4a5535",padding:"8px 12px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+              <span style={{...LBL,justifyContent:"flex-start",gap:8}}>PROSSIMO</span>
+              <span style={{fontSize:14,fontFamily:"'Share Tech Mono',monospace",color:"#dccfa6",textAlign:"right",textTransform:"uppercase"}}>
+                {nextT?<>T{nextT.id} · {nextT.dist} M · <span style={{color:GRN}}>{signU(nextSol?.dropMoa??0,1)} ↑</span> · {nextT.pos}</>:"ULTIMO BERSAGLIO"}
+              </span>
+            </div>
+            <div style={{display:"flex",gap:10,marginTop:"auto"}}>
+              {stageActive?(
+                <button onClick={onShotFired} style={{flex:1,height:72,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",fontSize:26,letterSpacing:".14em",cursor:"pointer",
+                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>▶ COLPO</button>
+              ):(
+                <button onClick={startStage} style={{flex:1,height:72,border:0,background:CYN,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",fontSize:26,letterSpacing:".14em",cursor:"pointer",animation:"bleBlip .8s infinite",
+                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>PARTI</button>
+              )}
+              <button aria-label="Interrompi stage" style={{width:72,height:72,border:`2px solid ${RED}`,background:"transparent",color:RED,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}
+                onClick={()=>{
+                  if(stageActive){setStageActive(false);setStagePending(false);stageRef.current=null;stopTimer();speak("Interrotto")}
+                  else{setStagePending(false);stagePendingRef.current=false;stageRef.current=null;setCurrentStage(null);speak("Annullato")}
+                }}>
+                <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="3" width="20" height="20" fill="currentColor"/></svg>
+              </button>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:10,borderTop:"1px solid #38412a",paddingTop:8}}>
+              <span style={{fontSize:11,color:"#9aa07a",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>DÌ «VAI»</span>
+              <div style={{flex:1,height:6,background:"#232a18",position:"relative"}}>
+                <div style={{position:"absolute",left:0,top:0,bottom:0,width:`${mic}%`,background:GRN,transition:"width .1s"}}/>
+                <div style={{position:"absolute",left:"62%",top:-3,bottom:-3,width:2,background:AMB}}/>
+              </div>
+              <span style={{fontSize:11,color:"#9aa07a",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>MIC {audioDb>-100?audioDb:"—"} dB</span>
+            </div>
+          </div>
+        )
+      })()}
+
+      {mainTab==="home"&&!activePanel&&!runView&&(
         <>
           {/* STATUS STRIP + PROFILO ATTIVO — come nel mockup */}
           <div className="mn" style={{display:"flex",gap:14,alignItems:"center",borderTop:"1px solid #38412a",borderBottom:"1px solid #38412a",padding:"5px 0",marginBottom:8,fontSize:11,color:"#9aa07a",letterSpacing:".14em",fontFamily:"'Share Tech Mono',monospace"}}>
@@ -2372,36 +2497,78 @@ export default function App(){
             </div>
           )}
 
-          <div className="card">
-            {(()=>{
-              // Quando c'è una gara importata, mostra solo gli stage importati (id>5)
-              // I 5 builtin si nascondono per non confondersi con quelli della gara
-              const hasImported = stages.some(s=>s.id>5)
-              const libStages = hasImported ? stages.filter(s=>s.id>5) : stages
-              return(<>
-            <div className="lbl" style={{marginBottom:8}}>
-              STAGE LIBRARY — {libStages.length}
-              {hasImported&&<span style={{color:"rgba(185,160,212,.5)",marginLeft:6,fontSize:10}}>· STAGE IMPORTATI (builtin nascosti)</span>}
+          {/* ═══ CREA STAGE — distanze scelte da te ═══ */}
+          <div className="brk-w" style={{"--c":AMB,border:"1px solid #38412a",padding:"12px 12px 14px",marginBottom:8,display:"flex",flexDirection:"column",gap:10}}>
+            <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif",display:"flex",justifyContent:"space-between"}}>
+              <span><b style={{color:AMB,fontWeight:600}}>CREA STAGE</b></span>
+              <span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>{bRows.length} BERSAGLI · {bRows.reduce((a,r)=>a+r.shots,0)} COLPI</span>
             </div>
-            {libStages.map(s=>(
-              <div key={s.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",
-                padding:"10px",border:`1px solid ${currentStage?.id===s.id?"rgba(240,180,41,.4)":grna(.1)}`,
-                background:currentStage?.id===s.id?"rgba(240,180,41,.04)":"transparent",
-                cursor:"pointer",transition:"all .15s",marginBottom:5,borderRadius:2}}>
-                <div style={{minWidth:0,flex:1}} onClick={()=>loadStage(s)}>
-                  <div style={{fontSize:10,color:currentStage?.id===s.id?AMB:T.grn,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</div>
-                  <div style={{fontSize:10,color:grna(.35),marginTop:2}}>{s.desc} · {s.par}s · {s.targets.length}T</div>
+            <div style={{display:"flex",gap:8}}>
+              <input value={bName} onChange={e=>setBName(e.target.value)} placeholder="Nome stage (facoltativo)" aria-label="Nome stage"
+                style={{flex:1,minWidth:0,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",padding:"0 10px",fontFamily:"'Share Tech Mono',monospace",fontSize:14,outline:0}}/>
+              <label style={{width:96,height:44,border:"1px solid #4a5535",display:"flex",alignItems:"center",gap:4,padding:"0 8px",flexShrink:0}}>
+                <span style={{fontSize:11,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>PAR</span>
+                <input type="text" inputMode="numeric" value={bPar} aria-label="Tempo in secondi"
+                  onChange={e=>setBPar(e.target.value.replace(/\D/g,"").slice(0,3))}
+                  style={{width:36,border:0,background:"transparent",outline:0,color:AMB,textAlign:"right",fontFamily:"'Share Tech Mono',monospace",fontSize:16,padding:0}}/>
+                <span style={{fontSize:11,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>S</span>
+              </label>
+            </div>
+            {bRows.map((r,i)=>(
+              <div key={r.id} style={{border:"1px solid #38412a",padding:"8px",display:"flex",flexDirection:"column",gap:6}}>
+                <div style={{display:"flex",gap:6,alignItems:"center"}}>
+                  <span style={{fontSize:22,color:AMB,width:34,fontFamily:"'Saira Stencil One',sans-serif"}}>T{i+1}</span>
+                  <label style={{flex:1,height:44,border:`1px solid ${GRN}`,background:"#232a18",display:"flex",alignItems:"center",justifyContent:"center",gap:4,minWidth:0}}>
+                    <input type="text" inputMode="numeric" value={r.dist} aria-label={`Distanza T${i+1}`}
+                      onFocus={e=>e.target.select&&e.target.select()}
+                      onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);setBRows(rs=>rs.map(x=>x.id===r.id?{...x,dist:v}:x))}}
+                      style={{width:64,border:0,background:"transparent",outline:0,textAlign:"right",fontFamily:"'Saira Stencil One',sans-serif",fontSize:24,color:GRN,padding:0}}/>
+                    <span style={{fontSize:14,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>M</span>
+                  </label>
+                  <button aria-label="Meno colpi" onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.max(1,x.shots-1)}:x))}
+                    style={{width:44,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontSize:18,cursor:"pointer"}}>−</button>
+                  <span style={{width:34,textAlign:"center",fontSize:15,color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace"}}>{r.shots}C</span>
+                  <button aria-label="Più colpi" onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.min(9,x.shots+1)}:x))}
+                    style={{width:44,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontSize:18,cursor:"pointer"}}>+</button>
                 </div>
-                <div style={{display:"flex",gap:6,flexShrink:0}}>
-                  {s.id>5&&<span style={{color:RED,fontSize:14,cursor:"pointer",padding:"0 4px"}}
-                    onClick={()=>setStages(prev=>prev.filter(x=>x.id!==s.id))}>×</span>}
-                  <button className="btn-prim" style={{fontSize:9,padding:"6px 12px"}} onClick={()=>loadStage(s)}>CARICA</button>
+                <div style={{display:"flex",gap:6}}>
+                  <select value={r.pos} aria-label={`Posizione T${i+1}`} onChange={e=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,pos:e.target.value}:x))}
+                    style={{flex:1,height:40,border:"1px solid #38412a",background:"#1a1f13",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:13,padding:"0 6px"}}>
+                    {["Prono","In ginocchio","Seduto","In piedi","Barricata SX","Barricata DX"].map(o=><option key={o} value={o}>{o}</option>)}
+                  </select>
+                  <button aria-label="Rimuovi bersaglio" disabled={bRows.length<2} onClick={()=>setBRows(rs=>rs.filter(x=>x.id!==r.id))}
+                    style={{width:44,height:40,border:`1px solid ${RED}`,background:"transparent",color:RED,fontSize:16,cursor:"pointer",opacity:bRows.length<2?.3:1}}>×</button>
                 </div>
               </div>
             ))}
-            </>)
-            })()}
+            <button onClick={()=>setBRows(rs=>{const l=rs[rs.length-1];return[...rs,{id:Date.now(),dist:l?+l.dist+25:100,shots:l?l.shots:1,pos:l?l.pos:"Prono"}]})}
+              style={{height:44,border:"1px dashed #4a5535",background:"transparent",color:"#c6d46a",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:14,cursor:"pointer"}}>+ AGGIUNGI BERSAGLIO</button>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={()=>{const st=buildStage();if(st)setStages(prev=>[...prev,st])}}
+                style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"transparent",color:GRN,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:15,cursor:"pointer"}}>SALVA</button>
+              <button onClick={()=>{const st=buildStage();if(st){setStages(prev=>[...prev,st]);loadStage(st)}}}
+                style={{flex:2,height:52,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",letterSpacing:".14em",fontSize:18,cursor:"pointer"}}>CARICA STAGE</button>
+            </div>
           </div>
+
+          {/* I TUOI STAGE salvati */}
+          {stages.some(x=>x.id>5)&&(
+            <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px",marginBottom:8}}>
+              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif",marginBottom:8}}>I TUOI STAGE — {stages.filter(x=>x.id>5).length}</div>
+              {stages.filter(x=>x.id>5).map(x=>(
+                <div key={x.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:5,
+                  border:`1px solid ${currentStage?.id===x.id?"rgba(240,180,41,.5)":"#38412a"}`}}>
+                  <div style={{minWidth:0,flex:1,cursor:"pointer"}} onClick={()=>loadStage(x)}>
+                    <div style={{fontSize:14,color:currentStage?.id===x.id?AMB:"#dccfa6",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>{x.name}</div>
+                    <div style={{fontSize:11,color:"#9aa07a",marginTop:2,fontFamily:"'Share Tech Mono',monospace"}}>{x.targets.map(t=>t.dist).join(" · ")} M · {x.par}s</div>
+                  </div>
+                  <button aria-label="Elimina stage" onClick={()=>setStages(prev=>prev.filter(y=>y.id!==x.id))}
+                    style={{width:44,height:44,border:`1px solid ${RED}`,background:"transparent",color:RED,fontSize:16,cursor:"pointer",flexShrink:0}}>×</button>
+                  <button onClick={()=>loadStage(x)} style={{height:44,padding:"0 14px",border:0,background:GRN,color:"#12150d",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>CARICA</button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>IMPORTA STAGE</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
