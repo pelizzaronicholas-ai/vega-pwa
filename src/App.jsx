@@ -2050,7 +2050,7 @@ export default function App(){
                     border:`1px solid ${r.dist===dist?GRN:"#38412a"}`,background:r.dist===dist?"#232a18":"transparent",
                     padding:"3px 0",textAlign:"center",cursor:"pointer",minWidth:0}}>
                     <div style={{fontSize:11,color:r.dist===dist?GRN:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>{r.dist}</div>
-                    <div style={{fontSize:13,fontFamily:"'Share Tech Mono',monospace",color:r.supersonic===false?AMB:(r.dist===dist?GRN:"#dccfa6")}}>{(r.dropMoa??0).toFixed(1)}</div>
+                    <div style={{fontSize:13,fontFamily:"'Share Tech Mono',monospace",color:r.supersonic===false?AMB:(r.dist===dist?GRN:"#dccfa6")}}>{signU(r.dropMoa??0,1).replace("+","")}</div>
                   </div>
                 ))}
               </div>
