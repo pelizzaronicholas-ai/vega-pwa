@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { connectVisor } from './visorDevice.js'
+import { connectVisor, visorValue } from './visorDevice.js'
 import { parseValue, afterWake } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 
@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.6
+// APP PRINCIPALE — V.E.G.A v2.7
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -785,6 +785,9 @@ export default function App(){
           if(m.t==="btn"){
             if(m.a==="next"){stagePendingRef.current?startStageRef.current?.():advanceTargetRef.current?.()}
             if(m.a==="shot")onShotFiredRef.current?.()
+            if(m.a==="setd"&&!curTargetRef.current&&+m.d>0){ // tocco sulla dope card del visore
+              distRef.current=+m.d; setDist(+m.d)
+            }
             if(m.a==="dist"&&!curTargetRef.current){ // swipe sul visore; in stage la distanza e' del bersaglio
               const d=Math.min(1000,Math.max(10,distRef.current+(+m.d||0)))
               distRef.current=d; setDist(d)
@@ -1019,8 +1022,8 @@ export default function App(){
     const r=curSol??sol; if(!r)return
     visorRef.current?.send({t:"sol",
       d:curTarget?.dist??dist, u:unit,
-      e:unit==="MOA"?r.dropMoa:r.dropMrad,
-      w:unit==="MOA"?r.windMoa:r.windMrad,
+      e:visorValue(r.dropMoa,unit),
+      w:visorValue(r.windMoa,unit),
       ws:+(+wx.wind).toFixed(1), wd:wx.windAngle,
       tof:r.tofMs, v:r.velMs, en:r.eneJ, sup:r.supersonic?1:0,
       tg:curTarget?String(curTarget.berLabel||curTarget.id):"",
@@ -1030,7 +1033,7 @@ export default function App(){
   useEffect(()=>{
     if(!visorOn)return
     visorRef.current?.send({t:"card",u:unit,
-      rows:rangeCard.filter(r=>r.dropMoa!=null).map(r=>unit==="MOA"?[r.dist,r.dropMoa,r.windMoa]:[r.dist,r.dropMrad,r.windMrad])})
+      rows:rangeCard.filter(r=>r.dropMoa!=null).map(r=>[r.dist,visorValue(r.dropMoa,unit),visorValue(r.windMoa,unit)])})
   },[visorOn,rangeCard,unit])
 
   useEffect(()=>{
@@ -3515,7 +3518,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.6 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.7 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3526,7 +3529,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.6</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.7</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>

@@ -4,6 +4,9 @@ const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
 const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e' // app -> visore
 const TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e' // visore -> app (notify)
 
+// Stesso arrotondamento dello schermo dell'app (da MOA), cosi visore e telefono coincidono
+export const visorValue=(moa,unit)=>+(unit==='MOA'?moa:moa/3.4377).toFixed(2)
+
 // righe JSON a partire dai frammenti BLE
 export function lineReader(onMessage){
   let buf=''
