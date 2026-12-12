@@ -4,7 +4,7 @@ Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, RX (app->visore) `...0002`, TX (
 Un oggetto JSON per riga (`\n`), frammentato in pacchetti da 20 byte.
 
 App -> visore (correzioni: + = su / destra):
-- `{"t":"sol","d":150,"u":"mrad","e":4.34,"w":-0.3,"ws":4,"wd":90,"tg":"B","pos":"Prono","sh":2}`
+- `{"t":"sol","d":150,"u":"mrad","e":4.34,"w":-0.3,"ws":4,"wd":90,"tg":"B","pos":"Prono","sh":2,"tof":520,"v":271,"en":96,"sup":0}`
 - `{"t":"card","u":"mrad","rows":[[100,1.83,-0.1], ...]}`
 - `{"t":"timer","s":90,"run":1}`
 

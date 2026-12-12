@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.4
+// APP PRINCIPALE — V.E.G.A v2.5
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -1017,6 +1017,7 @@ export default function App(){
       e:unit==="MOA"?r.dropMoa:r.dropMrad,
       w:unit==="MOA"?r.windMoa:r.windMrad,
       ws:+(+wx.wind).toFixed(1), wd:wx.windAngle,
+      tof:r.tofMs, v:r.velMs, en:r.eneJ, sup:r.supersonic?1:0,
       tg:curTarget?String(curTarget.berLabel||curTarget.id):"",
       pos:curTarget?.pos??"", sh:curTarget?shotsLeft:0})
   },[visorOn,curSol?.dropMoa,curSol?.windMoa,sol,unit,dist,curTarget,shotsLeft,wx])
@@ -3509,7 +3510,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.4 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.5 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3520,7 +3521,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.4</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.5</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
