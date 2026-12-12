@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { connectVisor } from './visorDevice.js'
+import { parseValue, afterWake } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 
 // ═══════════════════════════════════════════════════════════════
@@ -499,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.2
+// APP PRINCIPALE — V.E.G.A v2.3
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -1205,13 +1206,25 @@ export default function App(){
       if(currentStage&&stageActive)speakTarget(currentStage,tgtIdx,wx)
       return
     }
+    const cmd=parseValue(t)
+    if(cmd){
+      const v=cmd.value
+      if(cmd.type==="dist"){
+        setDist(v);distRef.current=v
+        const r=physSolve(v,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
+        if(r)speak(`${v} metri: alza ${ttsU(r.dropMoa)}, vento ${ttsW(r.windMoa)}`,true)
+      }else if(cmd.type==="wind"){
+        setWx(w=>({...w,wind:v,windAngle:cmd.angle??w.windAngle}));speak(`Vento ${v} metri al secondo`,true)
+      }else if(cmd.type==="temp"){setWx(w=>({...w,temp:v}));speak(`Temperatura ${v} gradi`,true)}
+      else if(cmd.type==="alt"){setWx(w=>({...w,alt:v}));speak(`Quota ${v} metri`,true)}
+      else{setZeroM(v);speak(`Zero a ${v} metri`,true)}
+      return
+    }
     if(/alzo|correzione|dati/.test(t)){
       const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
       if(s)speak(`A ${distRef.current} metri: alza ${ttsU(s.dropMoa)}, vento ${ttsW(s.windMoa)}`,true)
       return
     }
-    const dm=t.match(/distanza\s+(\d+)/)
-    if(dm){const d=+dm[1];setDist(d);distRef.current=d;const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current));if(s)speak(`${d} metri: alza ${ttsU(s.dropMoa)}`,true);return}
     if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
     if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
     const tmM=t.match(/timer\s+(\d+)\s*min/);if(tmM){startTimer(+tmM[1]*60);speak(`Timer ${tmM[1]} minuti`);return}
@@ -1322,11 +1335,16 @@ export default function App(){
             return
           }
         }
+        const rest=afterWake(final)
         if(wakePendRef.current){
+          const c=rest??final.trim()
+          if(!c||/^dimmi\W*$/i.test(c))return // eco del "Dimmi" o solo "Vega": resto in ascolto
           setWakePending(false);wakePendRef.current=false
           clearTimeout(wakeTimeoutRef.current);setVoiceState("idle")
-          setVoiceFeed("CMD: "+final); handleVoiceCommand(final)
-        }else if(tl.includes("vega")){
+          setVoiceFeed("CMD: "+c); handleVoiceCommand(c)
+        }else if(rest){
+          setVoiceFeed("CMD: "+rest); handleVoiceCommand(rest)
+        }else if(rest===""){
           setWakePending(true);wakePendRef.current=true
           setVoiceState("waiting");setVoiceFeed("VEGA — dì il comando")
           speak("Dimmi")
@@ -3491,7 +3509,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.2 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.3 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3502,7 +3520,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.2</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.3</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
