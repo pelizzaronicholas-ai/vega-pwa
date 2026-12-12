@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { connectVisor, visorValue } from './visorDevice.js'
+import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.js'
 import { parseValue, afterWake } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 
@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.7
+// APP PRINCIPALE — V.E.G.A v2.8
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -709,7 +709,9 @@ export default function App(){
   const shotsLeftRef   = useRef(0)
   useEffect(()=>{stageActiveRef.current=stageActive},[stageActive])
   const curTarget = currentStage?.targets[tgtIdx]
-  const curTargetRef = useRef(null); curTargetRef.current = curTarget
+  // per il visore il bersaglio conta solo con stage caricato o in corso (dopo "interrompi" curTarget resta)
+  const visorTarget = (stageActive||stagePending)?curTarget:undefined
+  const curTargetRef = useRef(null); curTargetRef.current = visorTarget
   const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile)):null
 
 
@@ -773,6 +775,7 @@ export default function App(){
   const [visorOn,    setVisorOn]    = useState(false)
   const [visorError, setVisorError] = useState("")
   const [visorBat,   setVisorBat]   = useState(null)
+  const [visorUsed,  setVisorUsed]  = useState(false) // collegato almeno una volta: in stage si offre di ricollegarlo
 
   const toggleVisor = useCallback(async()=>{
     if(visorRef.current){visorRef.current.disconnect();return}
@@ -782,6 +785,17 @@ export default function App(){
       visorRef.current=await connectVisor({
         onMessage:m=>{
           if(m.t==="st")setVisorBat(m.bat)
+          if(m.t==="btn"&&m.a==="pos"){ // il visore e' andato avanti da scollegato: l'app si riallinea
+            const st=stageRef.current; if(!st||+m.n!==Math.min(st.targets.length,32))return
+            const i=+m.i, pending=stagePendingRef.current
+            if(pending){ setStagePending(false); stagePendingRef.current=false; setStageActive(true) }
+            if(i>=st.targets.length){ tgtIdxRef.current=st.targets.length-1; advanceTargetRef.current?.(); return }
+            const t=st.targets[i]
+            tgtIdxRef.current=i; shotsLeftRef.current=+m.left
+            setTgtIdx(i); setShotsLeft(+m.left); setDist(t.dist); distRef.current=t.dist
+            if(pending&&+m.s>0)startTimerRef.current?.(+m.s)
+            return
+          }
           if(m.t==="btn"){
             if(m.a==="next"){stagePendingRef.current?startStageRef.current?.():advanceTargetRef.current?.()}
             if(m.a==="shot")onShotFiredRef.current?.()
@@ -796,7 +810,7 @@ export default function App(){
         },
         onDisconnect:()=>{visorRef.current=null;setVisorOn(false);setVisorBat(null)},
       })
-      setVisorOn(true)
+      setVisorOn(true); setVisorUsed(true)
     }catch(e){ if(e.name!=="NotFoundError")setVisorError("Visore: "+e.message) }
   },[])
 
@@ -1015,25 +1029,40 @@ export default function App(){
     setTimeout(()=>speakTarget(stage,0,wxRef.current),300)
   },[speakTarget,startTimer])
   useEffect(()=>{startStageRef.current=startStage},[startStage])
+  const startTimerRef = useRef(null)
+  useEffect(()=>{startTimerRef.current=startTimer},[startTimer])
+
+  // Visore: tutto lo stage, cosi scorre i bersagli anche senza collegamento
+  const visorStageSent = useRef(false)
+  useEffect(()=>{
+    if(!visorOn)return
+    const loaded=currentStage&&(stageActive||stagePending)
+    if(!loaded){
+      if(visorStageSent.current){visorRef.current?.send({t:"stage",tgs:[]});visorStageSent.current=false}
+      return
+    }
+    visorRef.current?.send(visorStage({stage:currentStage,unit,wx,on:stageActive,i:tgtIdx,left:shotsLeft,
+      solve:d=>physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))}))
+    visorStageSent.current=true
+  },[visorOn,currentStage,stageActive,stagePending,tgtIdx,shotsLeft,unit,wx,ammoKey,scopeH,zeroM,bcModel,activeProfile])
 
   // Visore: correzioni nell'unità scelta. + = su / destra
   useEffect(()=>{
     if(!visorOn)return
-    const r=curSol??sol; if(!r)return
+    const r=(visorTarget&&curSol)||sol; if(!r)return
     visorRef.current?.send({t:"sol",
-      d:curTarget?.dist??dist, u:unit,
+      d:visorTarget?.dist??dist, u:unit,
       e:visorValue(r.dropMoa,unit),
       w:visorValue(r.windMoa,unit),
       ws:+(+wx.wind).toFixed(1), wd:wx.windAngle,
       tof:r.tofMs, v:r.velMs, en:r.eneJ, sup:r.supersonic?1:0,
-      tg:curTarget?String(curTarget.berLabel||curTarget.id):"",
-      pos:curTarget?.pos??"", sh:curTarget?shotsLeft:0})
-  },[visorOn,curSol?.dropMoa,curSol?.windMoa,sol,unit,dist,curTarget,shotsLeft,wx])
+      tg:visorTarget?String(visorTarget.berLabel||visorTarget.id):"",
+      pos:visorTarget?.pos??"", sh:visorTarget?shotsLeft:0})
+  },[visorOn,curSol?.dropMoa,curSol?.windMoa,sol,unit,dist,visorTarget,shotsLeft,wx])
 
   useEffect(()=>{
     if(!visorOn)return
-    visorRef.current?.send({t:"card",u:unit,
-      rows:rangeCard.filter(r=>r.dropMoa!=null).map(r=>[r.dist,visorValue(r.dropMoa,unit),visorValue(r.windMoa,unit)])})
+    visorRef.current?.send({t:"card",u:unit,rows:visorRows(rangeCard,unit)})
   },[visorOn,rangeCard,unit])
 
   useEffect(()=>{
@@ -1712,6 +1741,9 @@ export default function App(){
                   <div style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} → <span style={{color:"#9aa07a"}}>{wx.wind.toFixed(1)} M/S</span></div>
                 </div>
               </div>
+            )}
+            {visorUsed&&!visorOn&&(
+              <button onClick={toggleVisor} style={{height:44,border:`1px solid ${AMB}`,background:"transparent",color:AMB,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>RICOLLEGA VISORE</button>
             )}
             <div style={{border:"1px dashed #4a5535",padding:"8px 12px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
               <span style={{...LBL,justifyContent:"flex-start",gap:8}}>PROSSIMO</span>
@@ -3518,7 +3550,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.7 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3529,7 +3561,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.7</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>

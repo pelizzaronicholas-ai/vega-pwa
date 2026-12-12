@@ -7,6 +7,17 @@ const TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e' // visore -> app (notify)
 // Stesso arrotondamento dello schermo dell'app (da MOA), cosi visore e telefono coincidono
 export const visorValue=(moa,unit)=>+(unit==='MOA'?moa:moa/3.4377).toFixed(2)
 
+// [dist, alzo, vento, tof, vel, energia, supersonico]; senza soluzione alzo = null (il visore mostra --)
+const visorRow=(d,r,unit)=>r?.dropMoa==null?[d,null,null,0,0,0,0]
+  :[d,visorValue(r.dropMoa,unit),visorValue(r.windMoa,unit),r.tofMs,r.velMs,r.eneJ,r.supersonic?1:0]
+
+export const visorRows=(rangeCard,unit)=>rangeCard.filter(r=>r.dropMoa!=null).map(r=>visorRow(r.dist,r,unit))
+
+// Stage completo (max 32 bersagli): [...visorRow, lettera, posizione, colpi]
+export const visorStage=({stage,solve,unit,wx,on,i,left})=>({t:'stage',u:unit,par:stage.par,on:on?1:0,i,left,
+  ws:+(+wx.wind).toFixed(1), wd:wx.windAngle,
+  tgs:stage.targets.slice(0,32).map(t=>[...visorRow(t.dist,solve(t.dist),unit),String(t.berLabel||t.id),String(t.pos??'').slice(0,15),t.shots])})
+
 // righe JSON a partire dai frammenti BLE
 export function lineReader(onMessage){
   let buf=''
