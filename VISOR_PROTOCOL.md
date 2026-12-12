@@ -10,4 +10,5 @@ App -> visore (correzioni: + = su / destra):
 
 Visore -> app:
 - `{"t":"btn","a":"next"}` (avvia stage pronto / bersaglio successivo), `{"t":"btn","a":"shot"}`
+- `{"t":"btn","a":"dist","d":5}` (swipe sul campo distanza: + a destra, - a sinistra; ignorato durante uno stage)
 - `{"t":"st","bat":87}`
