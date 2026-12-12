@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
-import { starPing, starPushDope, starTimerStart, starTimerStop, DEFAULT_IP as STAR_DEFAULT_IP } from './starDevice.js'
+import { connectVisor } from './visorDevice.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 
 // ═══════════════════════════════════════════════════════════════
@@ -499,7 +499,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.1
+// APP PRINCIPALE — V.E.G.A v2.2
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -667,16 +667,6 @@ export default function App(){
     return()=>clearTimeout(t)
   },[dist,ammoKey,scopeH,zeroM,wx,bcModel,activeProfile])
 
-  // Mirror the solved DOPE onto the STAR wrist display whenever it changes.
-  // TEMP DISABLED: referenzia starConnected/starIP/setStarConnected dichiarati più sotto
-  // (TDZ, crash certo — "Cannot access 'starConnected' before initialization"). Modulo STAR
-  // spento per questa sessione di test su richiesta; da ripristinare spostando questo effect
-  // dopo la dichiarazione dello stato STAR (riga ~989), non toccato ora.
-  // useEffect(()=>{
-  //   if(!starConnected||!sol)return
-  //   starPushDope(starIP,{dist,windKmh:(wx.wind??0)*3.6,sol}).catch(()=>setStarConnected(false))
-  // },[sol,dist,wx,starConnected,starIP])
-
   useEffect(()=>{
     const isRim=ammoGroup==="RIMFIRE"
     const steps=isRim?[25,50,75,100,125,150,175,200,225,250]:[50,100,150,200,300,400,500,600,700,800]
@@ -719,6 +709,7 @@ export default function App(){
   useEffect(()=>{stageActiveRef.current=stageActive},[stageActive])
   const curTarget = currentStage?.targets[tgtIdx]
   const curSol = curTarget?physSolve(curTarget.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile)):null
+
 
   // ── Timer ──
   const [timerSecs,    setTimerSecs]    = useState(90)
@@ -775,27 +766,29 @@ export default function App(){
   const [bleError,     setBleError]     = useState("")
   const bleDevRef  = useRef(null)
 
-  // ── STAR wrist display (WiFi, local network — see starDevice.js) ──
-  const [starIP,        setStarIP]        = useState(STAR_DEFAULT_IP)
-  const [starConnected, setStarConnected] = useState(false)
-  const [starError,     setStarError]     = useState("")
-  const [starBusy,      setStarBusy]      = useState(false)
+  // ── Visore LilyGO (Bluetooth, vedi visorDevice.js) ──
+  const visorRef = useRef(null)
+  const [visorOn,    setVisorOn]    = useState(false)
+  const [visorError, setVisorError] = useState("")
+  const [visorBat,   setVisorBat]   = useState(null)
 
-  const connectStar = useCallback(async()=>{
-    setStarError(""); setStarBusy(true)
+  const toggleVisor = useCallback(async()=>{
+    if(visorRef.current){visorRef.current.disconnect();return}
+    setVisorError("")
+    if(!navigator.bluetooth){setVisorError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
     try{
-      await starPing(starIP)
-      setStarConnected(true)
-    }catch(e){
-      setStarConnected(false)
-      setStarError("STAR non raggiungibile: connetti il telefono al WiFi \"STAR-Ballistics\" (se VEGA è su HTTPS, usa invece npm run dev)")
-    }finally{
-      setStarBusy(false)
-    }
-  },[starIP])
-
-  const disconnectStar = useCallback(()=>{
-    setStarConnected(false)
+      visorRef.current=await connectVisor({
+        onMessage:m=>{
+          if(m.t==="st")setVisorBat(m.bat)
+          if(m.t==="btn"){
+            if(m.a==="next"){stagePendingRef.current?startStageRef.current?.():advanceTargetRef.current?.()}
+            if(m.a==="shot")onShotFiredRef.current?.()
+          }
+        },
+        onDisconnect:()=>{visorRef.current=null;setVisorOn(false);setVisorBat(null)},
+      })
+      setVisorOn(true)
+    }catch(e){ if(e.name!=="NotFoundError")setVisorError("Visore: "+e.message) }
   },[])
 
   // ── MV manuale ──
@@ -975,7 +968,6 @@ export default function App(){
     const startTime=Date.now()
     const firedAlerts=new Set()
     setTimerLeft(total); timerLeftRef.current=total; setTimerRunning(true)
-    if(starConnected)starTimerStart(starIP).catch(()=>{})
     timerRef.current=setInterval(()=>{
       // Usa Date.now() per evitare drift di setInterval
       const elapsed=Math.floor((Date.now()-startTime)/1000)
@@ -995,16 +987,14 @@ export default function App(){
       if(countdown10Ref.current&&left>0&&left<=10) playBeep(660,0.08)
       if(left<=0){
         clearInterval(timerRef.current); setTimerRunning(false)
-        if(starConnected)starTimerStop(starIP).catch(()=>{})
         playTriple(); speak("Tempo scaduto",true)
       }
     },200) // poll ogni 200ms per reattività immediata
-  },[timerSecs,speak,playBeep,playTriple,starConnected,starIP])
+  },[timerSecs,speak,playBeep,playTriple])
 
   const stopTimer = useCallback(()=>{
     clearInterval(timerRef.current);setTimerRunning(false)
-    if(starConnected)starTimerStop(starIP).catch(()=>{})
-  },[starConnected,starIP])
+  },[])
 
   // Attivazione effettiva dello stage ("go") — definita DOPO startTimer per evitare TDZ
   const startStage = useCallback(()=>{
@@ -1016,6 +1006,30 @@ export default function App(){
     setTimeout(()=>speakTarget(stage,0,wxRef.current),300)
   },[speakTarget,startTimer])
   useEffect(()=>{startStageRef.current=startStage},[startStage])
+
+  // Visore: correzioni nell'unità scelta. + = su / destra
+  useEffect(()=>{
+    if(!visorOn)return
+    const r=curSol??sol; if(!r)return
+    visorRef.current?.send({t:"sol",
+      d:curTarget?.dist??dist, u:unit,
+      e:unit==="MOA"?r.dropMoa:r.dropMrad,
+      w:unit==="MOA"?r.windMoa:r.windMrad,
+      ws:+(+wx.wind).toFixed(1), wd:wx.windAngle,
+      tg:curTarget?String(curTarget.berLabel||curTarget.id):"",
+      pos:curTarget?.pos??"", sh:curTarget?shotsLeft:0})
+  },[visorOn,curSol?.dropMoa,curSol?.windMoa,sol,unit,dist,curTarget,shotsLeft,wx])
+
+  useEffect(()=>{
+    if(!visorOn)return
+    visorRef.current?.send({t:"card",u:unit,
+      rows:rangeCard.filter(r=>r.dropMoa!=null).map(r=>unit==="MOA"?[r.dist,r.dropMoa,r.windMoa]:[r.dist,r.dropMrad,r.windMrad])})
+  },[visorOn,rangeCard,unit])
+
+  useEffect(()=>{
+    if(!visorOn)return
+    visorRef.current?.send({t:"timer",s:timerLeft??timerSecs,run:timerRunning?1:0})
+  },[visorOn,timerLeft,timerSecs,timerRunning])
 
   // ── Mic / shot detection ──
   const startMic = useCallback(async()=>{
@@ -2141,27 +2155,16 @@ export default function App(){
             {bleError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{bleError}</div>}
           </div>
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>STAR WEARABLE (WiFi)</div>
-            <div style={{fontSize:11,color:"rgba(224,224,224,.5)",marginBottom:8}}>
-              Collega il telefono al WiFi "STAR-Ballistics" (pass: ballistic1), poi premi Connetti.
-              Funziona solo se VEGA è servita via HTTP (es. npm run dev) — HTTPS blocca la chiamata locale.
-            </div>
-            <input value={starIP} onChange={e=>setStarIP(e.target.value)}
-              placeholder="192.168.4.1"
-              style={{width:"100%",padding:"8px",marginBottom:8,background:"rgba(0,0,0,.3)",
-                border:`1px solid ${starConnected?CYN:"rgba(255,255,255,.2)"}`,borderRadius:6,
-                color:"#fff",fontFamily:"'Share Tech Mono',monospace",fontSize:11}}/>
+            <div className="lbl" style={{marginBottom:8}}>VISORE (BLUETOOTH)</div>
             <div style={{display:"flex",gap:8,alignItems:"center"}}>
-              <button className="btn-prim" style={{fontSize:11,padding:"10px 20px",flex:1}}
-                disabled={starBusy}
-                onClick={starConnected?disconnectStar:connectStar}>
-                {starBusy?"...":starConnected?"DISCONNETTI":"CONNETTI"}
+              <button className="btn-prim" style={{fontSize:11,padding:"10px 20px",flex:1}} onClick={toggleVisor}>
+                {visorOn?"DISCONNETTI":"CONNETTI"}
               </button>
-              <span style={{fontSize:9,color:starConnected?CYN:RED,fontFamily:"'Share Tech Mono',monospace"}}>
-                {starConnected?"◉ LIVE":"○ OFF"}
+              <span style={{fontSize:10,color:visorOn?CYN:RED,fontFamily:"'Share Tech Mono',monospace"}}>
+                {visorOn?`◉ LIVE${visorBat!=null?` · ${visorBat}%`:""}`:"○ OFF"}
               </span>
             </div>
-            {starError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{starError}</div>}
+            {visorError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{visorError}</div>}
           </div>
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>ATMOSFERA</div>
@@ -3488,7 +3491,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.1 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.2 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3499,7 +3502,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.1</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.2</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>

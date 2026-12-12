@@ -1,0 +1,13 @@
+# Protocollo VEGA <-> visore (BLE, Nordic UART Service)
+Nome device: `VEGA-VISOR`. Il visore è peripheral, l'app è central.
+Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`, RX (app->visore) `...0002`, TX (notify) `...0003`.
+Un oggetto JSON per riga (`\n`), frammentato in pacchetti da 20 byte.
+
+App -> visore (correzioni: + = su / destra):
+- `{"t":"sol","d":150,"u":"mrad","e":4.34,"w":-0.3,"ws":4,"wd":90,"tg":"B","pos":"Prono","sh":2}`
+- `{"t":"card","u":"mrad","rows":[[100,1.83,-0.1], ...]}`
+- `{"t":"timer","s":90,"run":1}`
+
+Visore -> app:
+- `{"t":"btn","a":"next"}` (avvia stage pronto / bersaglio successivo), `{"t":"btn","a":"shot"}`
+- `{"t":"st","bat":87}`

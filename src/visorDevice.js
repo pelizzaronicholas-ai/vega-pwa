@@ -1,0 +1,52 @@
+// Visore VEGA (LilyGO T-Display S3) via Web Bluetooth — Nordic UART Service.
+// Protocollo: un oggetto JSON per riga, vedi VISOR_PROTOCOL.md
+const SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e'
+const RX      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e' // app -> visore
+const TX      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e' // visore -> app (notify)
+
+// righe JSON a partire dai frammenti BLE
+export function lineReader(onMessage){
+  let buf=''
+  return chunk=>{
+    buf+=chunk
+    let i
+    while((i=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,i); buf=buf.slice(i+1)
+      try{ onMessage(JSON.parse(line)) }catch{ /* riga corrotta: scartata */ }
+    }
+  }
+}
+
+// Coda per tipo di messaggio: se il link è lento resta solo l'ultimo valore di ogni tipo
+export function latestQueue(write){
+  const pending=new Map(); let busy=false
+  return async msg=>{
+    pending.set(msg.t,msg)
+    if(busy) return
+    busy=true
+    try{
+      while(pending.size){
+        const [t,m]=pending.entries().next().value
+        pending.delete(t)
+        const bytes=new TextEncoder().encode(JSON.stringify(m)+'\n')
+        for(let i=0;i<bytes.length;i+=20) await write(bytes.slice(i,i+20))
+      }
+    }finally{ busy=false }
+  }
+}
+
+export async function connectVisor({ onMessage, onDisconnect }){
+  const device=await navigator.bluetooth.requestDevice({ filters:[{ services:[SERVICE] }] })
+  device.addEventListener('gattserverdisconnected', onDisconnect)
+  const server=await device.gatt.connect()
+  const service=await server.getPrimaryService(SERVICE)
+  const rx=await service.getCharacteristic(RX)
+  const tx=await service.getCharacteristic(TX)
+  const read=lineReader(onMessage), dec=new TextDecoder()
+  await tx.startNotifications()
+  tx.addEventListener('characteristicvaluechanged', e=>read(dec.decode(e.target.value)))
+  return {
+    send: latestQueue(b=>rx.writeValue(b)),
+    disconnect: ()=>device.gatt.disconnect(),
+  }
+}
