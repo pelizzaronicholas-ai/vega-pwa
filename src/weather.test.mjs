@@ -10,5 +10,5 @@ test("parseWeather without temperature returns null",()=>{
   assert.equal(parseWeather({}),null)
 })
 test("weatherUrl carries coordinates",()=>{
-  assert.match(weatherUrl(45.6712345,12.37),/latitude=45\.6712&longitude=12\.3700/)
+  assert.match(weatherUrl(45.6712345,12.37),/latitude=45\.67&longitude=12\.37/)
 })

@@ -3,6 +3,7 @@ import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.j
 import { parseValue, afterWake } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 import { weatherUrl, parseWeather } from "./weather.js"
+import ShareSection from "./ShareSection.jsx"
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
@@ -77,6 +78,8 @@ const U = {
 const KEY_PROFILES = "vega_profiles_v1"
 const KEY_SETTINGS = "vega_settings_v1"
 const KEY_STAGES = "vega_stages_v1"
+const KEY_STATE = "vega_state_v1"   // ultime scelte dell'utente (arma, timer, distanza)
+const IS_NATIVE = !!window.Capacitor?.isNativePlatform?.()
 // Solver v2: BC Custom 0.1975 e fattori di truing compensavano l'errore di interpolazione
 const KEY_SOLVER_V = "vega_solver_v"
 function migrateProfiles(list){
@@ -89,6 +92,7 @@ function migrateProfiles(list){
 }
 function loadProfiles(){try{const s=localStorage.getItem(KEY_PROFILES);return migrateProfiles(s?JSON.parse(s)||[]:[SK_GIALLE_PROFILE])}catch{return[SK_GIALLE_PROFILE]}}
 function saveProfiles(p){try{localStorage.setItem(KEY_PROFILES,JSON.stringify(p))}catch{}}
+function loadState(){try{return JSON.parse(localStorage.getItem(KEY_STATE)||"{}")}catch{return{}}}
 function loadSettings(){try{return JSON.parse(localStorage.getItem(KEY_SETTINGS)||"{}")}catch{return{}}}
 function saveSettings(s){try{localStorage.setItem(KEY_SETTINGS,JSON.stringify(s))}catch{}}
 
@@ -560,7 +564,7 @@ function CalypsoRawLog({lines,onMark,onClear}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.9.0
+// APP PRINCIPALE — V.E.G.A v3.0.0
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -677,10 +681,10 @@ export default function App(){
   },[goHome])
 
   // ── Setup arma ──
-  const [ammoGroup, setAmmoGroup] = useState(()=>activeProfile?.ammoGroup??"RIMFIRE")
-  const [ammoKey,   setAmmoKey]   = useState(()=>activeProfile?.ammoKey??".22LR Lapua SLR")
-  const [scopeH,    setScopeH]    = useState(()=>activeProfile?.scopeHeightCm??6.5)
-  const [zeroM,     setZeroM]     = useState(()=>activeProfile?.zeroM??50)
+  const [ammoGroup, setAmmoGroup] = useState(()=>loadState().ammoGroup??activeProfile?.ammoGroup??"RIMFIRE")
+  const [ammoKey,   setAmmoKey]   = useState(()=>loadState().ammoKey??activeProfile?.ammoKey??".22LR Lapua SLR")
+  const [scopeH,    setScopeH]    = useState(()=>loadState().scopeH??activeProfile?.scopeHeightCm??6.5)
+  const [zeroM,     setZeroM]     = useState(()=>loadState().zeroM??activeProfile?.zeroM??50)
   const ammoKeyRef = useRef(ammoKey)
   const scopeHRef  = useRef(scopeH)
   const zeroMRef   = useRef(zeroM)
@@ -696,7 +700,7 @@ export default function App(){
   useEffect(()=>{wxRef.current=wx},[wx])
 
   // ── Solver ──
-  const [dist,      setDist]      = useState(150)
+  const [dist,      setDist]      = useState(()=>loadState().dist??150)
   const [distDraft, setDistDraft] = useState(null)   // testo digitato nel campo distanza (null = mostra il valore reale)
   const [recentD,   setRecentD]   = useState([100,125,150,200]) // ultime distanze impostate
   const commitDist = (v)=>{
@@ -753,7 +757,7 @@ export default function App(){
         const hhmm=new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})
         setMeteo({busy:false,msg:`Aggiornato alle ${hhmm} · dati Open-Meteo`,err:false})
       }catch(e){fail(`Meteo non scaricato: ${e.message}`)}
-    },err=>fail(err.code===1?"Posizione negata: abilitala per Bluefy in Impostazioni iOS":"Posizione non trovata, riprova"),
+    },err=>fail(err.code===1?IS_NATIVE?"Posizione negata: Impostazioni iOS > VEGA":"Posizione negata: abilitala per Bluefy in Impostazioni iOS":"Posizione non trovata, riprova"),
     {timeout:10000,maximumAge:300000})
   },[])
 
@@ -799,17 +803,20 @@ export default function App(){
 
 
   // ── Timer ──
-  const [timerSecs,    setTimerSecs]    = useState(90)
+  const [timerSecs,    setTimerSecs]    = useState(()=>loadState().timerSecs??90)
   const [timerLeft,    setTimerLeft]    = useState(null)
   const [timerRunning, setTimerRunning] = useState(false)
-  const [countdown10,  setCountdown10]  = useState(true) // bip ultimi 10s
+  const [countdown10,  setCountdown10]  = useState(()=>loadState().countdown10??true) // bip ultimi 10s
   // Alert personalizzabili: [{id,secs,label,enabled}]
-  const [timerAlerts, setTimerAlerts] = useState([
+  const [timerAlerts, setTimerAlerts] = useState(()=>loadState().timerAlerts??[
     {id:1,secs:60,label:"60 sec",enabled:true},
     {id:2,secs:30,label:"30 sec",enabled:true},
     {id:3,secs:10,label:"10 sec",enabled:true},
   ])
   const [newAlertSecs, setNewAlertSecs] = useState("")
+  useEffect(()=>{
+    try{localStorage.setItem(KEY_STATE,JSON.stringify({ammoGroup,ammoKey,scopeH,zeroM,dist,timerSecs,countdown10,timerAlerts}))}catch{/* memoria piena */}
+  },[ammoGroup,ammoKey,scopeH,zeroM,dist,timerSecs,countdown10,timerAlerts])
   const timerRef     = useRef(null)
   const timerResetRef = useRef(null)
   const timerLeftRef = useRef(null)
@@ -1609,7 +1616,7 @@ export default function App(){
   return(
   <>
   <style>{`
-    @import url('https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Barlow+Condensed:wght@500;600;700&family=Share+Tech+Mono&display=swap');
+    ${IS_NATIVE?"":"@import url('https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Barlow+Condensed:wght@500;600;700&family=Share+Tech+Mono&display=swap');"}
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     html,body{background:${T.bg};height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
     .vg-root{height:100vh;height:100dvh;background:${T.bg};color:${T.text};font-family:'Share Tech Mono',monospace;display:flex;flex-direction:column;overflow:hidden;max-width:480px;margin:0 auto;box-shadow:0 0 0 1px rgba(198,212,106,.08)}
@@ -2564,7 +2571,7 @@ export default function App(){
               ))}
             </div>
           )}
-          <div className="card">
+          {!IS_NATIVE&&(<div className="card">
             <div className="lbl" style={{marginBottom:8}}>IMPORTA STAGE</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
 
@@ -2617,7 +2624,7 @@ export default function App(){
             <div style={{fontSize:10,color:grna(.25),marginTop:8,lineHeight:1.7}}>
               Fotocamera: scatta la photo del foglio stage — OCR estrae automaticamente le distanze.
             </div>
-          </div>
+          </div>)}
           {stageSols.length>0&&currentStage&&(
             <div className="card">
               <div className="lbl" style={{marginBottom:6}}>DOPE CARD — {currentStage.name}</div>
@@ -3415,6 +3422,13 @@ export default function App(){
       })()}
 
       {/* ═══ TAB SETUP ═══ */}
+      {mainTab==="setup"&&(
+        <ShareSection unit={unit} context={d=>({
+          ammo:ammoKey, bcModel:activeProfile?.bcModel||bcModel, mv:wx.mv??activeProfile?.mvMs??null,
+          tempC:wx.temp, pressureHpa:wx.pressureHpa??null, humidity:wx.humidity??null, altM:wx.alt, scopeH, zeroM,
+          predictedMrad:(physSolve(d,ammoKey,scopeH,zeroM,wx,1,bcModel,rifleOf(activeProfile))?.dropMoa??NaN)/3.4377,
+        })}/>
+      )}
       {mainTab==="setup"&&(()=>{
         // Colori Setup — adattivi al tema corrente
         const SB = dk ? "rgba(143,184,196,.9)" : "#007AFF"
@@ -3712,7 +3726,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.9.0 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v3.0.0 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3723,7 +3737,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.9.0</span>
+      <span style={{color:T.textDim}}>V·E·G·A v3.0.0</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>

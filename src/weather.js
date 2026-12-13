@@ -1,6 +1,6 @@
 // Meteo locale da Open-Meteo (gratuito, senza chiave): dati del modello per la posizione GPS
 export function weatherUrl(lat, lon){
-  return `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,relative_humidity_2m,surface_pressure`
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,relative_humidity_2m,surface_pressure`
 }
 // Converte la risposta nei campi wx del solver; null se manca la temperatura
 export function parseWeather(json){
