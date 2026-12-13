@@ -31,8 +31,8 @@ tb([["", "App iOS (in prova)", "PWA web"],
     ["Comandi vocali", "Sì, riconoscimento Apple", "Solo dove il browser li supporta; in Bluefy no"],
     ["Bluetooth (visore, anemometro)", "Nativo", "Su iPhone serve Bluefy"],
     ["Import stage da foto/PDF", "No", "Sì"],
-    ["Raccolta risultati «Migliora VEGA»", "Sì", "Non nella versione pubblicata (v2.9)"],
-    ["Comandi vocali descritti qui", "Sì", "Non ancora pubblicati"]], [58, 52, 64])
+    ["Raccolta risultati «Migliora VEGA»", "Sì", "Sì"],
+    ["Comandi vocali descritti qui", "Sì", "Sì, in Safari (non in Bluefy)"]], [58, 52, 64])
 
 h("2. Schermate")
 tb([["Dove", "Cosa fa"],
