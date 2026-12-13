@@ -5,8 +5,8 @@ Guida d'uso: `VEGA_Manuale.pdf` (si rigenera con `python3 docs/manuale.py`).
 
 | Ramo | Versione | Cosa contiene |
 |---|---|---|
-| `main` | 2.9.0 | PWA pubblicata (GitHub Pages) |
-| `ios-app` | 3.0.0 | App iOS con Capacitor, nuovi comandi vocali. Vedi `LEGGIMI_IOS.md` |
+| `main` | 3.0.0 | PWA pubblicata (GitHub Pages), nuovi comandi vocali |
+| `ios-app` | 3.0.0 | Sviluppo app iOS con Capacitor. Vedi `LEGGIMI_IOS.md` |
 
 ## Sviluppo
 ```bash
