@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8.2
+// APP PRINCIPALE — V.E.G.A v2.8.3
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -1108,7 +1108,7 @@ export default function App(){
       // nessun filtro: il nome annunciato cambia tra modelli e firmware, si sceglie dalla lista
       const device=await navigator.bluetooth.requestDevice({
         acceptAllDevices:true,
-        optionalServices:[CALYPSO_SERVICE,0x181a,0x180a,0x180f],
+        optionalServices:[CALYPSO_SERVICE,...["181a","180a","180f"].map(x=>`0000${x}-0000-1000-8000-00805f9b34fb`)], // UUID estesi: non tutti i browser BLE accettano i numeri
       })
       bleDevRef.current=device; setBleName(device.name||"Calypso")
       step="connessione"
@@ -1132,8 +1132,11 @@ export default function App(){
       setBleConnected(true)
       device.addEventListener("gattserverdisconnected",()=>{setBleConnected(false);setBleName("")})
     }catch(e){
-      // Bluefy chiudendo la lista lancia un errore senza nome ne messaggio
-      if(step!=="scelta")setBleError(`BLE (${step}): ${e?.message||e||"errore senza dettagli"}`)
+      // mai muti: se la lista non si apre questo e' l'unico indizio (Bluefy puo lanciare errori senza messaggio)
+      const msg=e?.message||(typeof e==="string"&&e)||e?.name||""
+      setBleError(step==="scelta"
+        ?`Nessun dispositivo scelto${msg?`: ${msg}`:""}. Se la lista non si e' aperta, chiudi e riapri Bluefy`
+        :`BLE (${step}): ${msg||"errore senza dettagli"}`)
     }
   },[])
 
@@ -3565,7 +3568,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8.2 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8.3 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3576,7 +3579,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8.2</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8.3</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
