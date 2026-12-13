@@ -59,3 +59,36 @@ export function parseValue(text){
   if(m && +m[1]>=10 && +m[1]<=2000) return {type:'dist', value:+m[1]}
   return null
 }
+
+// Comandi brevi, senza "Vega": vale solo se la frase intera È il comando,
+// così le chiacchiere in pedana non fanno partire nulla. null = non è un comando breve.
+export function quickCommand(text){
+  const t=normalize(text).replace(/\bun (?=minut)/g,'1 ').replace(/\bun minut/g,'1 minut')
+  if(/^(via|parti|go|start)$/.test(t)) return {type:'go'}
+  if(/^vai$/.test(t)) return {type:'next'}
+  if(/^(stop|ferma|fermo)( (il )?timer)?$/.test(t)) return {type:'stop'}
+  if(/^(alzo|alza|deriva|correzione|dati|alzo (e )?deriva)$/.test(t)) return {type:'solution'}
+  if(/^(colpo|sparo|fuoco)$/.test(t)) return {type:'shot'}
+  if(/^(ripeti|ridillo)$/.test(t)) return {type:'repeat'}
+  if(/^timer\b/.test(t)){
+    const secs=parseDuration(t.slice(5).trim())
+    return secs===undefined ? null : {type:'timer',secs}
+  }
+  let m
+  if((m=t.match(/^(?:stage|palco) (\d{1,2})$/))) return {type:'stage',n:+m[1]}
+  if((m=t.match(/^(?:distanza (?:a )?)?(\d{2,4})(?: ?(?:metri|metro|mt|m))?$/)) && +m[1]>=10 && +m[1]<=2000)
+    return {type:'dist',value:+m[1]}
+  return null
+}
+
+// "90", "90 secondi", "2 minuti", "1 minuto e 30", "1 minuto e mezzo", "1 30"
+// '' = durata non detta (null); undefined = non è una durata
+export function parseDuration(text){
+  let t=normalize(text).replace(/\bun minut/,'1 minut').replace(/^(?:a|di|da|per) /,'')
+  if(!t) return null
+  let m, secs
+  if((m=t.match(/^(\d{1,2}) minut[oi](?:(?: e)? (\d{1,2}|mezzo)(?: second[oi])?)?$/))) secs=+m[1]*60+(m[2]==='mezzo'?30:+(m[2]??0))
+  else if((m=t.match(/^([1-9]) ([0-5]\d)$/))) secs=+m[1]*60+ +m[2]
+  else if((m=t.match(/^(\d{1,3})(?: ?(?:second[oi]|sec|s))?$/))) secs=+m[1]
+  return secs>=5 && secs<=999 ? secs : undefined
+}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.js'
-import { parseValue, afterWake } from './voiceParse.js'
+import { parseValue, afterWake, quickCommand, parseDuration } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 import { weatherUrl, parseWeather } from "./weather.js"
 import ShareSection from "./ShareSection.jsx"
@@ -965,6 +965,7 @@ export default function App(){
     saveSettings({...loadSettings(), ttsVoiceURI, ttsRate})
   },[ttsVoiceURI, ttsRate])
 
+  const echoUntilRef = useRef(0)   // fin quando ignorare l'eco della voce dell'app
   const speak = useCallback((text, priority=false)=>{
     if(!window.speechSynthesis)return
     if(priority&&speechSynthesis.speaking)speechSynthesis.cancel()
@@ -975,7 +976,7 @@ export default function App(){
     const chosen=speechSynthesis.getVoices().find(v=>v.voiceURI===ttsVoiceURIRef.current)
     if(chosen)u.voice=chosen
     u.onstart=()=>setVoiceState("speaking")
-    u.onend=()=>setVoiceState(wakePendRef.current?"waiting":"idle")
+    u.onend=()=>{echoUntilRef.current=Date.now()+700; setVoiceState(wakePendRef.current?"waiting":"idle")}
     // iOS workaround: tiny delay evita artefatti dopo cancel
     const delay=(priority&&speechSynthesis.speaking)?80:0
     setTimeout(()=>speechSynthesis.speak(u),delay)
@@ -985,7 +986,7 @@ export default function App(){
   const speakTarget = useCallback((stage, idx, wx_)=>{
     const t=stage.targets[idx]; if(!t)return
     const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-    const wt=s&&Math.abs(s.windMoa??0)>0.2?`, vento ${ttsW(s.windMoa)}`:""
+    const wt=s&&Math.abs(s.windMoa??0)>0.2?`, deriva ${ttsW(s.windMoa)}`:""
     // Solo: lettera bersaglio + alza + vento
     speak(`${t.berLabel||t.id}. Alza ${ttsU(s?.dropMoa??0)}${wt}.`,true)
   },[speak,ttsU,ttsW])
@@ -1057,7 +1058,7 @@ export default function App(){
 
     // Nessun briefing vocale — l'atleta conosce già lo stage
     // Segnale minimo: solo il nome e il comando per partire
-    speak(`${stage.name}. Pronto. Di "vai" per iniziare.`,true)
+    speak(`${stage.name}. Pronto. Di "via" per iniziare.`,true)
   },[speak,ttsU,ammoKey,scopeH,zeroM,bleConnected,activeProfile])
 
   // Attivazione effettiva dello stage ("go")
@@ -1344,6 +1345,45 @@ export default function App(){
   const handleVoiceCommand = useCallback((txt)=>{
     const t=txt.toLowerCase().trim(); setVoiceTranscript(txt)
 
+    const solution=(d)=>{
+      const r=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
+      if(r)speak(`A ${d} metri: alzo ${ttsU(r.dropMoa)}, deriva ${ttsW(r.windMoa)}`,true)
+    }
+    // Durata del timer (e dello stage caricato); non lo avvia
+    const setDuration=(secs)=>{
+      if(timerRunningRef.current){speak("Timer in corso",true);return}
+      if(stageRef.current)setStagePar(stageRef.current.id,secs)
+      armTimer(secs)
+      speak(`Tempo impostato, ${secs} secondi`,true)
+    }
+    // Dopo "timer" senza numero, il numero successivo è la durata
+    if(Date.now()<timerAskRef.current){
+      const secs=parseDuration(t)
+      if(secs){timerAskRef.current=0; setDuration(secs); return}
+    }
+    const q=quickCommand(t)
+    if(q){
+      timerAskRef.current=0
+      if(q.type==="go"||q.type==="next"){
+        // Il riconoscitore confonde "via" e "vai": decide lo stato
+        if(stagePendingRef.current){startStageRef.current?.();return}
+        if(stageActiveRef.current){onShotFiredRef.current?.();return}
+        if(!timerRunningRef.current){startTimer(0);speak("Partito")}
+        return
+      }
+      if(q.type==="stop"){stopTimer();speak("Timer fermo");return}
+      if(q.type==="timer"){
+        if(q.secs){setDuration(q.secs);return}
+        timerAskRef.current=Date.now()+8000; speak("Quanti secondi?",true); return
+      }
+      if(q.type==="solution"){solution(distRef.current);return}
+      if(q.type==="dist"){
+        if(stageRef.current)return   // in stage la distanza è quella del bersaglio
+        setDist(q.value);distRef.current=q.value;solution(q.value);return
+      }
+      // shot, stage, repeat: gestiti sotto
+    }
+
     const IT_NUM={'uno':1,'due':2,'tre':3,'quattro':4,'cinque':5,'sei':6,'sette':7,'otto':8,'nove':9,'dieci':10}
 
     // ── Comandi GARA ──
@@ -1363,9 +1403,9 @@ export default function App(){
       speak("Gara annullata",true); return
     }
 
-    // ── "next" / "prossimo" — solo avanza bersaglio/posizione dentro lo stage ──
-    if(/^(next|prossimo|avanza|via|vai)$/.test(t.trim())){
-      if(stageActive){advanceTarget();return}
+    // ── "next" / "prossimo": salta al bersaglio successivo ──
+    if(/^(next|prossimo|avanti|avanza)$/.test(t)){
+      if(stageActiveRef.current){advanceTarget();return}
       speak("Nessuno stage attivo",true); return
     }
 
@@ -1411,31 +1451,24 @@ export default function App(){
     }
     if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
     if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
-    const tmM=t.match(/timer\s+(\d+)\s*min/);if(tmM){startTimer(+tmM[1]*60);speak(`Timer ${tmM[1]} minuti`);return}
-    const tmS=t.match(/timer\s+(\d+)/);if(tmS){startTimer(+tmS[1]);speak("Timer avviato");return}
-    if(/avvia|start/.test(t)&&/timer/.test(t)){startTimer(0);speak("Timer avviato");return}
+    const tm=t.match(/\btimer\b(.*)/);if(tm){const secs=parseDuration(tm[1].trim());if(secs){setDuration(secs);return}}
     if(/stop|ferma/.test(t)){stopTimer();speak("Timer fermo");return}
     speak("Comando non riconosciuto")
-  },[advanceTarget,nextGaraStage,startGara,loadStage,speakTarget,speak,ttsU,startTimer,stopTimer,stages,stageActive,currentStage,tgtIdx,wx])
+  },[advanceTarget,nextGaraStage,startGara,loadStage,speakTarget,speak,ttsU,ttsW,startTimer,stopTimer,armTimer,setStagePar,stages,stageActive,currentStage,tgtIdx,wx])
+
+  const timerAskRef = useRef(0)
+  const timerRunningRef = useRef(false); timerRunningRef.current = timerRunning
+  // Il microfono resta aperto quando cambia lo stato: legge sempre l'ultima versione dei comandi
+  const commandRef = useRef(handleVoiceCommand); commandRef.current = handleVoiceCommand
 
   useEffect(()=>{
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition
     if(!SR){setVoiceFeed("Voce: usa il microfono della tastiera");return}
     const rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang="it-IT"; recRef.current=rec
-    // Regex permissivi — permettono punteggiatura iOS e parole extra brevi
-    const DIRECT_NEXT  = /\b(next|avanti|vai)\b/i
-    const DIRECT_GO    = /\b(vai|parti|go|inizia|start|pronti)\b/i // "vai" avvia se pending
-    const DIRECT_STOP  = /\b(stop|ferma)\b/i
-    const DIRECT_SHOT  = /\b(colpo|sparo)\b/i
-    const IT_NUM={'uno':1,'due':2,'tre':3,'quattro':4,'cinque':5,'sei':6,'sette':7,'otto':8,'nove':9,'dieci':10}
-    const DIRECT_STAGE = /\bstage\s+(\d+|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)\b/i
-
-    let lastCmd=""; let lastCmdTs=0
-    const fireCmd=(cmd, fn)=>{
-      const now=Date.now()
-      if(cmd===lastCmd&&now-lastCmdTs<700)return
-      lastCmd=cmd; lastCmdTs=now; fn()
-    }
+    const FAST=["go","next","stop"]   // eseguiti subito, senza aspettare la fine della frase
+    let early=null
+    const isEcho=()=>!!window.speechSynthesis?.speaking||Date.now()<echoUntilRef.current
+    const run=(label,text)=>{setVoiceFeed(label); commandRef.current(text)}
 
     // Restart robusto: piccolo backoff dopo errore, evita loop.
     // Su iOS Safari rec.start() può rifiutarsi silenziosamente (throw) se chiamato troppe volte
@@ -1469,70 +1502,33 @@ export default function App(){
       }
       if(interim){
         setVoiceTranscript(interim)
-        const itl=interim.toLowerCase()
-        const itlLen=itl.replace(/[^a-zàèéìòù]/gi,"").length
-        if(stageActiveRef.current && DIRECT_NEXT.test(itl) && itlLen<8){
-          fireCmd("next",()=>{setVoiceFeed("▶ VAI"); advanceTargetRef.current?.()}); return
-        }
-        if(stagePendingRef.current && DIRECT_GO.test(itl) && itlLen<8){
-          fireCmd("go",()=>{setVoiceFeed("▶ VAI"); startStageRef.current?.()}); return
-        }
-        if(DIRECT_STOP.test(itl) && itlLen<8){
-          fireCmd("stop",()=>{setVoiceFeed("⏹ STOP"); stopTimer()}); return
+        const q=quickCommand(interim)
+        if(q&&FAST.includes(q.type)&&(q.type==="stop"||!isEcho())){
+          if(early!==q.type){early=q.type; run("CMD: "+interim.trim(), interim)}
+          return
         }
       }
       if(final){
         setVoiceTranscript("")
-        const tl=final.toLowerCase().trim()
-        if(stagePendingRef.current && DIRECT_GO.test(tl)){
-          fireCmd("go",()=>{setVoiceFeed("▶ VAI"); startStageRef.current?.()}); return
-        }
-        if(stageActiveRef.current && DIRECT_NEXT.test(tl)){
-          fireCmd("next",()=>{setVoiceFeed("▶ VAI"); advanceTargetRef.current?.()}); return
-        }
-        if(DIRECT_STOP.test(tl)){
-          fireCmd("stop",()=>{setVoiceFeed("⏹ STOP"); stopTimer()}); return
-        }
-        if(stageActiveRef.current && DIRECT_SHOT.test(tl)){
-          fireCmd("shot",()=>{setVoiceFeed("◉ COLPO"); onShotFiredRef.current?.()}); return
-        }
-        {
-          const sm=tl.match(DIRECT_STAGE)
-          if(sm){
-            const raw=sm[1]; const n=IT_NUM[raw]??+raw
-            if(garaRef.current){
-              const g=garaRef.current
-              const target=g.stages.find(s=>s.stageNum===n)||(g.stages[n-1]??null)
-              if(target){
-                setVoiceFeed(`STAGE ${n}`)
-                const ng={...g,currentIdx:g.stages.indexOf(target)}
-                garaRef.current=ng; setGara(ng)
-                loadStageRef.current?.(target)
-              }else speak(`Stage ${n} non trovato`,true)
-            } else {
-              // senza gara: cerca negli stages importati
-              const allStages=stagesRef.current||[]
-              const target=allStages.find(s=>s.stageNum===n)||allStages[n-1]||null
-              if(target){setVoiceFeed(`STAGE ${n}`);loadStageRef.current?.(target)}
-              else speak(`Stage ${n} non trovato`,true)
-            }
-            return
-          }
-        }
         const rest=afterWake(final)
+        const text=(rest??final).trim()
+        const q=quickCommand(text)
+        if(early){ const done=q?.type===early; early=null; if(done)return }  // già eseguito sul parziale
+        if(rest===null&&q?.type!=="stop"&&isEcho())return
         if(wakePendRef.current){
-          const c=rest??final.trim()
-          if(!c||/^dimmi\W*$/i.test(c))return // eco del "Dimmi" o solo "Vega": resto in ascolto
+          if(!text||/^dimmi\W*$/i.test(text))return // eco del "Dimmi" o solo "Vega": resto in ascolto
           setWakePending(false);wakePendRef.current=false
           clearTimeout(wakeTimeoutRef.current);setVoiceState("idle")
-          setVoiceFeed("CMD: "+c); handleVoiceCommand(c)
+          run("CMD: "+text, text)
         }else if(rest){
-          setVoiceFeed("CMD: "+rest); handleVoiceCommand(rest)
+          run("CMD: "+rest, rest)
         }else if(rest===""){
           setWakePending(true);wakePendRef.current=true
           setVoiceState("waiting");setVoiceFeed("VEGA — dì il comando")
           speak("Dimmi")
           wakeTimeoutRef.current=setTimeout(()=>{setWakePending(false);wakePendRef.current=false;setVoiceState("idle");setVoiceFeed("Timeout")},8000)
+        }else if(q||Date.now()<timerAskRef.current&&parseDuration(text)){
+          run("CMD: "+text, text)
         }
       }
     }
@@ -1549,13 +1545,14 @@ export default function App(){
     }
     let stopped=false
     rec.onend=()=>{
+      early=null
       if(stopped)return
       scheduleRestart(errored?600:120)
       errored=false
     }
     try{rec.start();setVoiceState("idle");setVoiceHealth("ok")}catch{setVoiceFeed("Mic N/D");setVoiceHealth("dead")}
     return()=>{stopped=true;clearTimeout(restartTimer);try{rec.stop()}catch{}}
-  },[handleVoiceCommand,speak,voiceKey])
+  },[speak,voiceKey])
 
   useEffect(()=>()=>{
     cancelAnimationFrame(rafRef.current)
@@ -1750,9 +1747,9 @@ export default function App(){
             :voiceTranscript
               ?<span style={{color:CYN}}>{voiceTranscript}</span>
               :stageActive
-                ?<span>Di <b style={{color:AMB}}>"vai"</b> per avanzare</span>
+                ?<span>Di <b style={{color:AMB}}>"vai"</b> a ogni colpo</span>
                 :stagePending
-                  ?<span style={{animation:"bleBlip 1s infinite"}}>Di <b style={{color:CYN}}>"vai"</b> per avviare</span>
+                  ?<span style={{animation:"bleBlip 1s infinite"}}>Di <b style={{color:CYN}}>"via"</b> per avviare</span>
                   :gara&&!stageActive
                     ?<span>Di <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> per iniziare</span>
                     :voiceFeed}
@@ -2034,7 +2031,7 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  <div style={{fontSize:10,color:CYN,marginTop:4}}>"vai" per iniziare</div>
+                  <div style={{fontSize:10,color:CYN,marginTop:4}}>"via" per iniziare</div>
                 </div>
               ):(
                 <div style={{textAlign:"center",paddingTop:6}}>
@@ -3704,16 +3701,15 @@ export default function App(){
           <div style={SC}>
             <div style={SH}>COMANDI VOCALI</div>
             <div style={{fontSize:11,color:SG,fontFamily:"'Share Tech Mono',monospace",marginBottom:10}}>
-              Dì "Vega" + comando, oppure parole rapide durante stage attivo
+              Parole brevi da sole; il resto con "Vega" davanti
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:0}}>
-              {[["vai","avvia timer (pending) / avanza bersaglio (attivo)"],
-                ["vai stage [N]","carica stage N"],
-                ["stop / ferma","ferma timer"],
-                ["colpo / sparo","registra colpo"],
-                ["alzo","legge alzo corrente"],["distanza [N]","imposta distanza"],
-                ["millirad / MOA","cambia unità angolari"],["timer [N]","avvia timer"],
-                ["Vega + comando","comandi estesi"]].map(([c,d])=>(
+              {[["timer [secondi]","imposta il tempo"],["via","fa partire il timer / lo stage"],
+                ["vai","colpo successivo"],["alzo","legge alzo e deriva"],
+                ["[distanza]","per esempio \"150\""],["stop","ferma il timer"],
+                ["stage [N]","carica lo stage"],["ripeti","ripete il bersaglio"],
+                ["Vega, vento 3 da sinistra","vento"],["Vega, temperatura / quota / zero","dati di tiro"],
+                ["Vega, millirad / MOA","cambia unità"]].map(([c,d])=>(
                 <div key={c} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",
                   borderBottom:`1px solid ${SF}`}}>
                   <span style={{color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:12,fontWeight:700}}>{c}</span>

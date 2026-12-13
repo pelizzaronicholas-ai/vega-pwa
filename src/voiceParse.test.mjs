@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseValue, afterWake } from './voiceParse.js'
+import { parseValue, afterWake, quickCommand, parseDuration } from './voiceParse.js'
 
 test('distanza, in tanti modi', () => {
   for(const [s,d] of [['distanza 200',200],['Distanza 200 metri',200],['200 metri',200],['200m',200],['200',200],
@@ -20,4 +20,14 @@ test('wake word con comando di seguito', () => {
   assert.equal(afterWake('Vega, distanza 200'),'distanza 200')
   assert.equal(afterWake('vega'),'')
   assert.equal(afterWake('distanza 200'),null)
+})
+
+test('comandi brevi senza Vega: solo frase intera', () => {
+  const ok=[['Via',{type:'go'}],['vai.',{type:'next'}],['stop',{type:'stop'}],['Alzo',{type:'solution'}],
+    ['150',{type:'dist',value:150}],['centocinquanta metri',{type:'dist',value:150}],['Distanza 75',{type:'dist',value:75}],
+    ['timer',{type:'timer',secs:null}],['timer 90',{type:'timer',secs:90}],['timer a novanta secondi',{type:'timer',secs:90}],
+    ['timer 2 minuti',{type:'timer',secs:120}],['timer un minuto e mezzo',{type:'timer',secs:90}],['stage 3',{type:'stage',n:3}]]
+  for(const [s,r] of ok) assert.deepEqual(quickCommand(s),r,s)
+  for(const s of ['vai pure avanti','via Roma 12','ci vediamo tra 150 metri','il timer non va','2 millirad a destra','distanza'])
+    assert.equal(quickCommand(s),null,s)
 })
