@@ -10,8 +10,8 @@ const GRN="#c6d46a", AMB="#f0b429", CYN="#8fb8c4", RED="#ef6a52", PRP="#b9a0d4"
 let _GRN=GRN // aggiornato da App ad ogni render per i sub-componenti fuori da App
 let _dk=true  // dark mode flag per sub-componenti
 const _grna=(a)=>_dk?`rgba(198,212,106,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,.95)})`
-const CALYPSO_SERVICE = "0000fd00-0000-1000-8000-00805f9b34fb"
-const CALYPSO_WIND_CH = "0000fd01-0000-1000-8000-00805f9b34fb"
+const CALYPSO_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb" // Calypso Ultrasonic: data service
+const CALYPSO_WIND_CH = "00002a39-0000-1000-8000-00805f9b34fb" // 10 byte LE: u16 m/s*100, u16 gradi, batteria, temp...
 
 // ═══════════════════════════════════════════════════════════════
 // CATALOGO MUNIZIONI
@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8
+// APP PRINCIPALE — V.E.G.A v2.8.1
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -1101,11 +1101,12 @@ export default function App(){
 
   // ── BLE Calypso ──
   const connectCalypso = useCallback(async()=>{
-    if(!navigator.bluetooth){setBleError("Web Bluetooth: usa Chrome/Edge Android");return}
+    if(!navigator.bluetooth){setBleError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
     setBleError("")
     try{
       const device=await navigator.bluetooth.requestDevice({
-        filters:[{namePrefix:"CALYPSO"},{namePrefix:"Calypso"}],
+        // il Calypso si annuncia come "ULTRASONIC", non col nome della marca
+        filters:[{namePrefix:"ULTRASONIC"},{namePrefix:"Ultrasonic"},{namePrefix:"CALYPSO"}],
         optionalServices:[CALYPSO_SERVICE],
       })
       bleDevRef.current=device; setBleName(device.name||"Calypso")
@@ -1115,7 +1116,8 @@ export default function App(){
       await char.startNotifications()
       char.addEventListener("characteristicvaluechanged",e=>{
         const dv=e.target.value
-        setWx(w=>({...w,wind:+(dv.getUint16(0,true)/100).toFixed(1),windAngle:dv.getUint16(2,true)}))
+        const wind=+(dv.getUint16(0,true)/100).toFixed(1), angle=dv.getUint16(2,true)
+        setWx(w=>({...w,wind,windAngle:wind>0?angle%360:w.windAngle})) // a vento nullo la direzione non ha senso
       })
       setBleConnected(true)
       device.addEventListener("gattserverdisconnected",()=>{setBleConnected(false);setBleName("")})
@@ -3550,7 +3552,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8.1 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3561,7 +3563,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8.1</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
