@@ -1,6 +1,6 @@
 {
   "name": "vega-ballistic",
-  "version": "2.8.1",
+  "version": "2.8.2",
   "description": "V.E.G.A — Vectored Engine Gauge & Aim — Ballistic AI by Shooting-Labs",
   "private": true,
   "type": "module",

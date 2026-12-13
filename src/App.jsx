@@ -500,7 +500,7 @@ function Widget({label, color, onClick, children, badge, active}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8.1
+// APP PRINCIPALE — V.E.G.A v2.8.2
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -1103,15 +1103,25 @@ export default function App(){
   const connectCalypso = useCallback(async()=>{
     if(!navigator.bluetooth){setBleError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
     setBleError("")
+    let step="scelta" // fase in corso, per capire dove si ferma
     try{
+      // nessun filtro: il nome annunciato cambia tra modelli e firmware, si sceglie dalla lista
       const device=await navigator.bluetooth.requestDevice({
-        // il Calypso si annuncia come "ULTRASONIC", non col nome della marca
-        filters:[{namePrefix:"ULTRASONIC"},{namePrefix:"Ultrasonic"},{namePrefix:"CALYPSO"}],
-        optionalServices:[CALYPSO_SERVICE],
+        acceptAllDevices:true,
+        optionalServices:[CALYPSO_SERVICE,0x181a,0x180a,0x180f],
       })
       bleDevRef.current=device; setBleName(device.name||"Calypso")
+      step="connessione"
       const server=await device.gatt.connect()
-      const service=await server.getPrimaryService(CALYPSO_SERVICE)
+      step="servizio"
+      let service
+      try{ service=await server.getPrimaryService(CALYPSO_SERVICE) }
+      catch{
+        const found=await server.getPrimaryServices().catch(()=>[])
+        device.gatt.disconnect()
+        throw new Error(`${device.name||"dispositivo"} non espone i dati vento (servizi: ${found.map(x=>x.uuid.slice(4,8)).join(", ")||"nessuno"})`)
+      }
+      step="dati"
       const char=await service.getCharacteristic(CALYPSO_WIND_CH)
       await char.startNotifications()
       char.addEventListener("characteristicvaluechanged",e=>{
@@ -1121,7 +1131,10 @@ export default function App(){
       })
       setBleConnected(true)
       device.addEventListener("gattserverdisconnected",()=>{setBleConnected(false);setBleName("")})
-    }catch(e){if(e.name!=="NotFoundError")setBleError("BLE: "+e.message)}
+    }catch(e){
+      // Bluefy chiudendo la lista lancia un errore senza nome ne messaggio
+      if(step!=="scelta")setBleError(`BLE (${step}): ${e?.message||e||"errore senza dettagli"}`)
+    }
   },[])
 
   const disconnectCalypso = useCallback(()=>{
@@ -3552,7 +3565,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8.1 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8.2 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3563,7 +3576,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8.1</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8.2</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
