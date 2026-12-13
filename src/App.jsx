@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react"
 import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.js'
 import { parseValue, afterWake } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
+import { weatherUrl, parseWeather } from "./weather.js"
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
@@ -75,6 +76,7 @@ const U = {
 // localStorage profili
 const KEY_PROFILES = "vega_profiles_v1"
 const KEY_SETTINGS = "vega_settings_v1"
+const KEY_STAGES = "vega_stages_v1"
 // Solver v2: BC Custom 0.1975 e fattori di truing compensavano l'errore di interpolazione
 const KEY_SOLVER_V = "vega_solver_v"
 function migrateProfiles(list){
@@ -324,6 +326,38 @@ function makeBeep(freq, dur, vol){
 // ═══════════════════════════════════════════════════════════════
 // NUM INPUT — gestisce: select-on-focus, virgola→punto, no zero iniziale
 // ═══════════════════════════════════════════════════════════════
+// Stage creati dall'utente (quelli predefiniti hanno id 1-5)
+function loadCustomStages(){
+  try{
+    const list=JSON.parse(localStorage.getItem(KEY_STAGES)||"[]")
+    return Array.isArray(list)?list.filter(s=>s?.id>5&&s.targets?.length):[]
+  }catch{return[]}
+}
+function saveCustomStages(stages){
+  try{localStorage.setItem(KEY_STAGES,JSON.stringify(stages.filter(s=>s.id>5)))}catch{/* memoria piena o bloccata */}
+}
+
+const HAS_SPEECH = typeof window!=="undefined" && !!(window.SpeechRecognition||window.webkitSpeechRecognition)
+
+// Comando dettato con il microfono della tastiera iOS (per browser senza riconoscimento vocale)
+function DictationBox({onCommand}){
+  const [text,setText]=useState("")
+  const submit=e=>{
+    e.preventDefault()
+    const cmd=text.trim().replace(/[.!?]+$/,"").replace(/^vega[\s,]*/i,"")
+    if(cmd)onCommand(cmd)
+    setText("")
+  }
+  return(
+    <form onSubmit={submit} style={{display:"flex",gap:6,width:"100%",marginTop:4}}>
+      <input value={text} onChange={e=>setText(e.target.value)} aria-label="Comando" enterKeyHint="send"
+        placeholder="Detta: distanza 100"
+        style={{flex:1,minWidth:0,height:36,border:"1px solid #4a5535",background:"transparent",color:"inherit",padding:"0 8px",fontSize:16,outline:0}}/>
+      <button type="submit" style={{height:36,padding:"0 14px",border:"1px solid #4a5535",background:"transparent",color:"inherit"}}>OK</button>
+    </form>
+  )
+}
+
 function NumInput({value, onChange, onBlur, className, style, placeholder, min, max, step, ...rest}){
   const [local, setLocal] = useState(value!=null?String(value):"")
   const focusedRef = useRef(false)
@@ -375,29 +409,36 @@ function NumInput({value, onChange, onBlur, className, style, placeholder, min, 
 // ═══════════════════════════════════════════════════════════════
 // SUB-COMPONENTI
 // ═══════════════════════════════════════════════════════════════
-function WindRose({angle, setAngle}){
+function WindRose({angle, setAngle, size=220}){
   const ref=useRef(null)
+  const drag=useRef(false)
+  // 0° = vento da ore 12 (dal bersaglio), 90° = da destra
   const handle=e=>{
     const r=ref.current.getBoundingClientRect()
-    const src=e.touches?.[0]??e
-    const dx=src.clientX-r.left-r.width/2, dy=src.clientY-r.top-r.height/2
+    const dx=e.clientX-r.left-r.width/2, dy=e.clientY-r.top-r.height/2
     let a=Math.atan2(dx,-dy)*180/Math.PI; if(a<0)a+=360
-    setAngle(Math.round(a/45)*45%360)
+    setAngle(Math.round(a/15)*15%360)
   }
-  const ax=Math.sin(angle*Math.PI/180)*26, ay=-Math.cos(angle*Math.PI/180)*26
+  const down=e=>{drag.current=true; e.currentTarget.setPointerCapture?.(e.pointerId); handle(e)}
+  const move=e=>{if(drag.current)handle(e)}
+  const up=()=>{drag.current=false}
+  const pt=(a,rad)=>[Math.sin(a*Math.PI/180)*rad,-Math.cos(a*Math.PI/180)*rad]
   return(
-    <svg ref={ref} width={70} height={70} viewBox="-35 -35 70 70"
-      onClick={handle} onTouchEnd={handle} style={{cursor:"crosshair",flexShrink:0}}>
-      <circle cx={0} cy={0} r={30} fill="none" stroke={_grna(.15)} strokeWidth={1}/>
-      {[0,90,180,270].map(a=>{
-        const x=Math.sin(a*Math.PI/180)*34, y=-Math.cos(a*Math.PI/180)*34
-        return<text key={a} x={x} y={y+3} textAnchor="middle" fill={_grna(.3)} fontSize={7} fontFamily="monospace">
-          {["12","3","6","9"][a/90]}
-        </text>
+    <svg ref={ref} width={size} height={size} viewBox="-60 -60 120 120" role="slider" aria-label="Direzione del vento" aria-valuenow={angle}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      style={{cursor:"crosshair",touchAction:"none",flexShrink:0,userSelect:"none"}}>
+      <circle cx={0} cy={0} r={56} fill="none" stroke={_grna(.25)} strokeWidth={1}/>
+      {Array.from({length:12},(_,k)=>{
+        const [x,y]=pt(k*30,48)
+        return<text key={k} x={x} y={y+3} textAnchor="middle" fill={_grna(k%3?.35:.7)} fontSize={k%3?7:9} fontFamily="monospace">{k||12}</text>
       })}
-      <line x1={0} y1={0} x2={ax} y2={ay} stroke={CYN} strokeWidth={2} strokeLinecap="round"/>
-      <circle cx={ax} cy={ay} r={4} fill={CYN}/>
-      <circle cx={0} cy={0} r={3} fill="rgba(143,184,196,.3)"/>
+      {/* freccia: parte dalla direzione di provenienza e punta verso il tiratore */}
+      <g transform={`rotate(${angle})`}>
+        <line x1={0} y1={-40} x2={0} y2={-14} stroke={CYN} strokeWidth={4} strokeLinecap="round"/>
+        <path d="M -8 -18 L 0 -5 L 8 -18 Z" fill={CYN}/>
+        <circle cx={0} cy={-40} r={5} fill={CYN}/>
+      </g>
+      <circle cx={0} cy={0} r={3} fill={_grna(.6)}/>
     </svg>
   )
 }
@@ -519,7 +560,7 @@ function CalypsoRawLog({lines,onMark,onClear}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8.5
+// APP PRINCIPALE — V.E.G.A v2.9.0
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -693,6 +734,29 @@ export default function App(){
     setRangeCard(steps.map(d=>({dist:d,...(physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))||{})})))
   },[ammoKey,ammoGroup,scopeH,zeroM,wx,bcModel,activeProfile])
 
+  // ── Meteo ──
+  const [meteo,setMeteo]=useState({busy:false,msg:"",err:false})
+  // Un valore inserito a mano annulla pressione/umidità del meteo (la pressione prevale sulla quota)
+  const setTempManual=useCallback(v=>setWx(w=>({...w,temp:v,humidity:undefined})),[])
+  const setAltManual=useCallback(v=>setWx(w=>({...w,alt:v,pressureHpa:undefined})),[])
+  const fetchMeteo=useCallback(()=>{
+    const fail=msg=>setMeteo({busy:false,msg,err:true})
+    if(!navigator.geolocation)return fail("Posizione non disponibile in questo browser")
+    setMeteo({busy:true,msg:"",err:false})
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      try{
+        const res=await fetch(weatherUrl(pos.coords.latitude,pos.coords.longitude),{signal:AbortSignal.timeout?.(8000)})
+        if(!res.ok)throw new Error(`HTTP ${res.status}`)
+        const data=parseWeather(await res.json())
+        if(!data)throw new Error("risposta senza dati")
+        setWx(w=>({...w,humidity:undefined,pressureHpa:undefined,...data}))
+        const hhmm=new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})
+        setMeteo({busy:false,msg:`Aggiornato alle ${hhmm} · dati Open-Meteo`,err:false})
+      }catch(e){fail(`Meteo non scaricato: ${e.message}`)}
+    },err=>fail(err.code===1?"Posizione negata: abilitala per Bluefy in Impostazioni iOS":"Posizione non trovata, riprova"),
+    {timeout:10000,maximumAge:300000})
+  },[])
+
   // ── Geolocation ──
   useEffect(()=>{
     if(!navigator.geolocation)return
@@ -703,9 +767,9 @@ export default function App(){
   },[])
 
   // ── Stage ──
-  const [stages,        setStages]        = useState(STAGES_BUILTIN)
-  const stagesRef = useRef(STAGES_BUILTIN)
-  useEffect(()=>{stagesRef.current=stages},[stages])
+  const [stages,        setStages]        = useState(()=>[...STAGES_BUILTIN,...loadCustomStages()])
+  const stagesRef = useRef(stages)
+  useEffect(()=>{stagesRef.current=stages; saveCustomStages(stages)},[stages])
   const [stageActive,   setStageActive]   = useState(false)
   const [stagePending,  setStagePending]  = useState(false) // caricato, in attesa di "go"
   const [currentStage,  setCurrentStage]  = useState(null)
@@ -747,6 +811,7 @@ export default function App(){
   ])
   const [newAlertSecs, setNewAlertSecs] = useState("")
   const timerRef     = useRef(null)
+  const timerResetRef = useRef(null)
   const timerLeftRef = useRef(null)
   const timerAlertsRef = useRef(timerAlerts)
   const countdown10Ref = useRef(countdown10)
@@ -961,12 +1026,20 @@ export default function App(){
   const startStageRef     = useRef(null)
   useEffect(()=>{onShotFiredRef.current=onShotFired},[onShotFired])
 
+  // Ferma e riporta il timer al valore indicato (usato quando si carica uno stage)
+  const armTimer = useCallback((secs)=>{
+    clearInterval(timerRef.current); clearTimeout(timerResetRef.current)
+    setTimerRunning(false); timerLeftRef.current=null; setTimerLeft(null)
+    if(secs>0)setTimerSecs(secs)
+  },[])
+
   const loadStage = useCallback((stage)=>{
     if(!stage?.targets.length)return
     const curWx=wxRef.current
     // Calcola DOPE per tutti i bersagli/posizioni
     const sols=stage.targets.map(t=>({...t,...(physSolve(t.dist,ammoKey,scopeH,zeroM,curWx,truingDF(activeProfile),bcModelRef.current,rifleOf(activeProfile))||{})}))
     stageRef.current=stage; setCurrentStage(stage)
+    armTimer(stage.par||90)
     setTgtIdx(0); setShotsLeft(stage.targets[0].shots)
     tgtIdxRef.current=0; shotsLeftRef.current=stage.targets[0].shots
     setDist(stage.targets[0].dist)
@@ -1007,7 +1080,7 @@ export default function App(){
 
   // ── Timer ──
   const startTimer = useCallback((secs)=>{
-    clearInterval(timerRef.current)
+    clearInterval(timerRef.current); clearTimeout(timerResetRef.current)
     const total=secs>0?secs:timerSecs
     const startTime=Date.now()
     const firedAlerts=new Set()
@@ -1032,12 +1105,25 @@ export default function App(){
       if(left<=0){
         clearInterval(timerRef.current); setTimerRunning(false)
         playTriple(); speak("Tempo scaduto",true)
+        // dopo 3 secondi a zero torna al valore impostato
+        timerResetRef.current=setTimeout(()=>{timerLeftRef.current=null; setTimerLeft(null)},3000)
       }
     },200) // poll ogni 200ms per reattività immediata
   },[timerSecs,speak,playBeep,playTriple])
 
   const stopTimer = useCallback(()=>{
     clearInterval(timerRef.current);setTimerRunning(false)
+  },[])
+
+  // Cambia il tempo di uno stage salvato (e di quello caricato, se è lo stesso)
+  const setStagePar = useCallback((id,val)=>{
+    const par=Math.min(999,Math.max(0,Math.round(+val||0)))
+    if(!par)return
+    setStages(prev=>prev.map(s=>s.id===id?{...s,par}:s))
+    if(stageRef.current?.id===id){
+      stageRef.current={...stageRef.current,par}; setCurrentStage(stageRef.current)
+      if(!timerLeftRef.current)setTimerSecs(par)
+    }
   },[])
 
   // Attivazione effettiva dello stage ("go") — definita DOPO startTimer per evitare TDZ
@@ -1088,7 +1174,7 @@ export default function App(){
 
   useEffect(()=>{
     if(!visorOn)return
-    visorRef.current?.send({t:"timer",s:timerLeft??timerSecs,run:timerRunning?1:0})
+    visorRef.current?.send({t:"timer",s:timerLeft??timerSecs,run:timerRunning?1:0,set:timerSecs})
   },[visorOn,timerLeft,timerSecs,timerRunning])
 
   // ── Mic / shot detection ──
@@ -1306,8 +1392,8 @@ export default function App(){
         if(r)speak(`${v} metri: alza ${ttsU(r.dropMoa)}, vento ${ttsW(r.windMoa)}`,true)
       }else if(cmd.type==="wind"){
         setWx(w=>({...w,wind:v,windAngle:cmd.angle??w.windAngle}));speak(`Vento ${v} metri al secondo`,true)
-      }else if(cmd.type==="temp"){setWx(w=>({...w,temp:v}));speak(`Temperatura ${v} gradi`,true)}
-      else if(cmd.type==="alt"){setWx(w=>({...w,alt:v}));speak(`Quota ${v} metri`,true)}
+      }else if(cmd.type==="temp"){setTempManual(v);speak(`Temperatura ${v} gradi`,true)}
+      else if(cmd.type==="alt"){setAltManual(v);speak(`Quota ${v} metri`,true)}
       else{setZeroM(v);speak(`Zero a ${v} metri`,true)}
       return
     }
@@ -1327,7 +1413,7 @@ export default function App(){
 
   useEffect(()=>{
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition
-    if(!SR){setVoiceFeed("Voce: usa Chrome/Edge");return}
+    if(!SR){setVoiceFeed("Voce: usa il microfono della tastiera");return}
     const rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang="it-IT"; recRef.current=rec
     // Regex permissivi — permettono punteggiatura iOS e parole extra brevi
     const DIRECT_NEXT  = /\b(next|avanti|vai)\b/i
@@ -1646,12 +1732,12 @@ export default function App(){
 
     {/* Voice bar — resta visibile anche a stage/voce "idle" se il mic è morto: prima spariva
         insieme a ogni altro indicatore, lasciando il problema invisibile finché non si parlava a vuoto */}
-    {(voiceTranscript||voiceState!=="idle"||voiceHealth==="dead"||(stageActive||stagePending||gara))&&(
+    {(voiceTranscript||voiceState!=="idle"||voiceHealth==="dead"||(stageActive||stagePending||gara)||!HAS_SPEECH)&&(
       <div style={{fontSize:11,textAlign:"center",padding:"3px 12px",
         borderBottom:`1px solid ${voiceHealth==="dead"?"rgba(239,106,82,.35)":stageActive?"rgba(240,180,41,.15)":stagePending?"rgba(143,184,196,.15)":T.hdrBorder}`,
         background:voiceHealth==="dead"?(dk?"rgba(20,0,2,.95)":"rgba(239,106,82,.08)"):stageActive?(dk?"rgba(26,31,19,.9)":"rgba(240,180,41,.06)"):stagePending?(dk?"rgba(26,31,19,.95)":"rgba(143,184,196,.06)"):T.voiceBarBg,
         color:voiceHealth==="dead"?RED:stageActive?AMB:stagePending?CYN:T.textDim}}>
-        <div style={{flex:1}}>
+        <div style={{flex:1,display:HAS_SPEECH?"block":"none"}}>
           {voiceHealth==="dead"
             ?<span style={{animation:"bleBlip 1s infinite"}}>⚠ Mic fermo — tocca <b>⟳ MIC</b> per riattivare</span>
             :voiceTranscript
@@ -1664,12 +1750,15 @@ export default function App(){
                     ?<span>Di <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> per iniziare</span>
                     :voiceFeed}
         </div>
+        {HAS_SPEECH&&(
         <button
           onClick={resetVoice}
           style={{background:"transparent",border:`1px solid ${voiceHealth==="dead"?"rgba(239,106,82,.5)":dk?"rgba(198,212,106,.2)":"rgba(0,0,0,.15)"}`,
             borderRadius:4,color:voiceHealth==="dead"?RED:dk?"rgba(198,212,106,.5)":"#8E8E93",fontSize:10,padding:"3px 8px",
             cursor:"pointer",flexShrink:0,letterSpacing:".05em",fontFamily:"'Share Tech Mono',monospace",minHeight:28}}
           >⟳ MIC</button>
+        )}
+        {!HAS_SPEECH&&<DictationBox onCommand={handleVoiceCommand}/>}
       </div>
     )}
 
@@ -1722,7 +1811,7 @@ export default function App(){
         const totShots=tg.reduce((a,t)=>a+(t.shots||0),0)
         const nextT=tg[tgtIdx+1]
         const nextSol=nextT?physSolve(nextT.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile)):null
-        const secs=timerSecs||currentStage.par||90
+        const secs=currentStage.par||timerSecs||90
         const left=timerLeft??secs
         const pct=Math.max(0,Math.min(1,left/secs))
         const LBL={fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}
@@ -2206,16 +2295,31 @@ export default function App(){
       {mainTab==="home"&&activePanel==="wind"&&(
         <>
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>VENTO LIVE</div>
-            <div style={{display:"flex",gap:12,alignItems:"center"}}>
+            <div className="lbl" style={{marginBottom:8}}>VENTO · trascina la freccia</div>
+            <div style={{display:"flex",flexDirection:"column",gap:8,alignItems:"center"}}>
               <WindRose angle={wx.windAngle} setAngle={a=>setWx(w=>({...w,windAngle:a}))}/>
-              <div style={{flex:1}}>
-                <div className="orb" style={{fontSize:36,color:CYN,lineHeight:1}}>{wx.wind.toFixed(1)}</div>
-                <div style={{fontSize:9,color:"rgba(143,184,196,.5)"}}>m/s</div>
-                <div style={{fontSize:14,color:CYN,marginTop:4}}>
-                  {WIND_DIRS.find(d=>Math.abs(d.a-wx.windAngle)<23)?.l??`${wx.windAngle}°`}
-                </div>
+              <div className="orb" style={{fontSize:16,color:CYN}}>
+                DA {WIND_DIRS.find(d=>d.a===wx.windAngle)?.l??`${wx.windAngle}°`}
               </div>
+              <div style={{display:"flex",gap:8,alignItems:"center",width:"100%"}}>
+                <button className="btn-out" aria-label="Meno vento" style={{width:52,height:48,fontSize:20}}
+                  onClick={()=>setWx(w=>({...w,wind:Math.max(0,+(w.wind-.5).toFixed(1))}))}>−</button>
+                <NumInput className="vg-in" aria-label="Vento in metri al secondo" step={.1} value={wx.wind}
+                  style={{flex:1,minWidth:0,height:48,textAlign:"center",fontSize:24,color:CYN}}
+                  onChange={e=>setWx(w=>({...w,wind:Math.max(0,+e.target.value)}))}/>
+                <span style={{fontSize:11,color:"rgba(143,184,196,.7)"}}>m/s</span>
+                <button className="btn-out" aria-label="Più vento" style={{width:52,height:48,fontSize:20}}
+                  onClick={()=>setWx(w=>({...w,wind:+(w.wind+.5).toFixed(1)}))}>+</button>
+              </div>
+              <div style={{display:"flex",gap:8,alignItems:"center",width:"100%"}}>
+                <span className="lbl" style={{marginBottom:0}}>TEMP {U.tempL(units)}</span>
+                <NumInput className="vg-in" aria-label="Temperatura" step={1} value={U.temp(wx.temp,units)}
+                  style={{width:76,height:48,textAlign:"center",fontSize:18}}
+                  onChange={e=>setTempManual(U.toC(+e.target.value,units))}/>
+                <button className="btn-out" style={{flex:1,minWidth:0,height:48,fontSize:11}} disabled={meteo.busy}
+                  onClick={fetchMeteo}>{meteo.busy?"ATTENDO...":"◎ METEO DA POSIZIONE"}</button>
+              </div>
+              {meteo.msg&&<div style={{fontSize:10,color:meteo.err?AMB:grna(.6),textAlign:"center",lineHeight:1.5}}>{meteo.msg}</div>}
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:4,marginTop:10}}>
               {WIND_DIRS.map(({a,l})=>(
@@ -2283,9 +2387,6 @@ export default function App(){
             <div className="lbl" style={{marginBottom:8}}>ATMOSFERA</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
               {[
-                ["VENTO (m/s)","wind",wx.wind,.1],
-                ["DIREZIONE °","windAngle",wx.windAngle,1],
-                [`TEMP (${U.tempL(units)})`,"temp",U.temp(wx.temp,units),1],
                 [`QUOTA (${U.altL(units)})`,"alt",U.alt(wx.alt,units),10],
               ].map(([l,k,v,step])=>(
                 <div key={k}>
@@ -2293,12 +2394,13 @@ export default function App(){
                   <NumInput className="vg-in" step={step} value={v}
                     onChange={e=>{
                       const raw=+e.target.value
-                      if(k==="temp")setWx(w=>({...w,temp:U.toC(raw,units)}))
-                      else if(k==="alt")setWx(w=>({...w,alt:+(raw/(units==="imp"?3.281:1)).toFixed(0)}))
-                      else setWx(w=>({...w,[k]:raw}))
+                      if(k==="alt")setAltManual(+(raw/(units==="imp"?3.281:1)).toFixed(0))
                     }}/>
                 </div>
               ))}
+            </div>
+            <div style={{fontSize:10,color:grna(.5),marginTop:8}}>
+              {wx.pressureHpa?`Pressione ${wx.pressureHpa} hPa · umidità ${wx.humidity??50}% (da meteo)`:"Pressione calcolata dalla quota"}
             </div>
           </div>
           <div className="card">
@@ -2447,8 +2549,14 @@ export default function App(){
                   border:`1px solid ${currentStage?.id===x.id?"rgba(240,180,41,.5)":"#38412a"}`}}>
                   <div style={{minWidth:0,flex:1,cursor:"pointer"}} onClick={()=>loadStage(x)}>
                     <div style={{fontSize:14,color:currentStage?.id===x.id?AMB:"#dccfa6",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>{x.name}</div>
-                    <div style={{fontSize:11,color:"#9aa07a",marginTop:2,fontFamily:"'Share Tech Mono',monospace"}}>{x.targets.map(t=>t.dist).join(" · ")} M · {x.par}s</div>
+                    <div style={{fontSize:11,color:"#9aa07a",marginTop:2,fontFamily:"'Share Tech Mono',monospace"}}>{x.targets.map(t=>t.dist).join(" · ")} M</div>
                   </div>
+                  <label style={{width:64,height:44,border:"1px solid #4a5535",display:"flex",alignItems:"center",gap:2,padding:"0 6px",flexShrink:0}}>
+                    <NumInput aria-label={`Timer di ${x.name} in secondi`} value={x.par}
+                      onChange={e=>setStagePar(x.id,e.target.value)}
+                      style={{width:38,border:0,background:"transparent",outline:0,color:AMB,textAlign:"right",fontFamily:"'Share Tech Mono',monospace",fontSize:16,padding:0}}/>
+                    <span style={{fontSize:11,color:"#9aa07a"}}>S</span>
+                  </label>
                   <button aria-label="Elimina stage" onClick={()=>setStages(prev=>prev.filter(y=>y.id!==x.id))}
                     style={{width:44,height:44,border:`1px solid ${RED}`,background:"transparent",color:RED,fontSize:16,cursor:"pointer",flexShrink:0}}>×</button>
                   <button onClick={()=>loadStage(x)} style={{height:44,padding:"0 14px",border:0,background:GRN,color:"#12150d",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>CARICA</button>
@@ -2539,7 +2647,7 @@ export default function App(){
               
               animation:timerLeft!==null&&timerLeft<=10?"timerWarn .5s ease-in-out infinite":"none",
               marginBottom:12,marginTop:8,
-            }}>{fmtTime(timerLeft)}</div>
+            }}>{fmtTime(timerLeft??timerSecs)}</div>
             <div style={{display:"flex",gap:8,justifyContent:"center",alignItems:"center",marginBottom:12}}>
               <NumInput className="vg-in" style={{width:90,textAlign:"center",fontFamily:"'Saira Stencil One',sans-serif",fontSize:20}}
                 value={timerSecs} onChange={e=>setTimerSecs(+e.target.value)} min={10} max={600}/>
@@ -3604,7 +3712,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8.5 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.9.0 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3615,7 +3723,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8.5</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.9.0</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>

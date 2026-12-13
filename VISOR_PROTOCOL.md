@@ -7,7 +7,7 @@ App -> visore (correzioni: + = su / destra):
 - `{"t":"sol","d":150,"u":"mrad","e":4.34,"w":-0.3,"ws":4,"wd":90,"tg":"B","pos":"Prono","sh":2,"tof":520,"v":271,"en":96,"sup":0}`
 - `{"t":"card","u":"mrad","rows":[[100,1.83,-0.1,361,295,114,0], ...]}` (dist, alzo, vento, tof, vel, energia, supersonico)
 - `{"t":"stage","u":"mrad","par":90,"on":0,"i":0,"left":2,"ws":4,"wd":90,"tgs":[[dist,e,w,tof,v,en,sup,"A","Prono",2], ...]}` (stage completo, `tgs:[]` = nessuno stage)
-- `{"t":"timer","s":90,"run":1}`
+- `{"t":"timer","s":90,"run":1,"set":90}` (`set` = valore impostato: a zero, dopo 3 s, il visore torna lì)
 
 Visore -> app:
 - `{"t":"btn","a":"next"}` (avvia stage pronto / bersaglio successivo), `{"t":"btn","a":"shot"}`
