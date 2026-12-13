@@ -519,7 +519,7 @@ function CalypsoRawLog({lines,onMark,onClear}){
 }
 
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8.4
+// APP PRINCIPALE — V.E.G.A v2.8.5
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -2255,7 +2255,7 @@ export default function App(){
               <div>
                 <div style={{fontSize:bleConnected?10:9,color:bleConnected?CYN:RED,fontFamily:"'Share Tech Mono',monospace",
                   animation:bleConnected?"bleBlip 2s infinite":"none"}}>
-                  {bleConnected?`◉ ${bleName||"Calypso"}  — LIVE`:"○ NON CONNESSO"}
+                  {bleConnected?`◉ ${bleName||"Calypso"}  — ${rawLog?"NESSUN DATO VENTO, inseriscilo a mano":"LIVE"}`:"○ NON CONNESSO"}
                 </div>
                 {bleConnected&&<div style={{fontSize:10,color:"rgba(143,184,196,.5)",marginTop:2}}>tocca per disconnettere</div>}
               </div>
@@ -3604,7 +3604,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8.4 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8.5 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3615,7 +3615,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8.4</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8.5</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
