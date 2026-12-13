@@ -9,7 +9,8 @@ Ipotesi: beta gratuita. Se un giorno l'app diventa a pagamento o ha pubblicità,
 - [ ] Se Xcode 26 non installa su iOS 27, passa da TestFlight (Fase 1).
 
 Prove da fare sul telefono (mai testate su iOS vero):
-- [ ] Voce: "Vega distanza 100", vento, "vai" e "stop" durante il timer
+- [ ] Voce: "timer 90", "via", "vai" a ogni colpo, "alzo", "150", "stop", "Vega vento 3 da sinistra"
+- [ ] La voce dell'app non viene presa per un comando (con altoparlante)
 - [ ] Voce e risposta con cuffie Bluetooth e senza (annota il ritardo)
 - [ ] Visore: ricerca, connessione, riconnessione dopo spegnimento
 - [ ] Meteo da posizione, permesso negato, modalità aereo

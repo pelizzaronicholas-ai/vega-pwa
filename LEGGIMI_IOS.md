@@ -10,6 +10,10 @@ Stessa app della PWA, con Bluetooth, voce e posizione nativi. Ramo git: `ios-app
 
 Il progetto non è ancora mai stato compilato con Xcode: alla prima build possono uscire errori, mandameli.
 
+## Comandi vocali
+`timer 90` imposta · `via` avvia · `vai` colpo successivo · `alzo` legge alzo e deriva · `150` imposta la distanza · `stop`.
+Elenco completo in `VEGA_Manuale.pdf`.
+
 ## Differenze rispetto alla PWA
 - Import stage da foto/PDF non disponibile (scaricava codice da internet, Apple non lo ammette).
 - Nuova sezione "Migliora VEGA" nel Setup e informativa privacy.
