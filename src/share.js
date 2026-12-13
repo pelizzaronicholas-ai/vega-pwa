@@ -12,6 +12,20 @@ export function buildRecord(input){
     mv:round(input.mv,1), tempC:round(input.tempC,0), pressureHpa:round(input.pressureHpa,0),
     altM: input.altM==null ? null : Math.round(input.altM/50)*50,
     scopeH:round(input.scopeH,1), zeroM:round(input.zeroM,0), humidity:round(input.humidity,0),
+    ...gear(input), profileId:text(input.profileId,20),
+  }
+}
+const text = (v,n=60) => String(v??"").slice(0,n)
+const gear = i => ({ rifle:text(i.rifle), barrelIn:round(i.barrelIn,1), optic:text(i.optic) })
+
+// Profilo arma: solo dati tecnici, mai il nome del profilo né le note
+export function buildProfile(p, uid, date=new Date().toISOString()){
+  return {
+    v:1, type:"profile", uid, date:date.slice(0,10), profileId:text(p.id,20),
+    ...gear({ rifle:p.rifleName, barrelIn:p.barrelLengthIn, optic:p.scopeName }),
+    scopeUnit:text(p.scopeUnit,6), clickValue:round(p.clickValue,3),
+    ammo:text(p.ammoKey), bcModel:text(p.bcModel,10), bc:round(p.bcValue,4), mv:round(p.mvMs,1),
+    scopeH:round(p.scopeHeightCm,1), zeroM:round(p.zeroM,0), twistCm:round(p.twistCm,2),
   }
 }
 export function loadShare(store){
@@ -33,4 +47,31 @@ export async function flushQueue(data, url, fetchFn){
     }catch{ left.push(rec) }
   }
   return { ...data, queue:left, sent }
+}
+
+const newUid = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(16)+Math.random().toString(16).slice(2)
+// Un profilo ancora in coda viene sostituito dalla versione più recente
+export function addProfiles(data, profiles){
+  if(!data.consent) return data
+  const recs = profiles.map(p=>buildProfile(p, data.uid))
+  const ids = new Set(recs.map(r=>r.profileId))
+  return { ...data, queue:[...data.queue.filter(r=>r.type!=="profile"||!ids.has(r.profileId)), ...recs] }
+}
+export function setConsent(data, yes){
+  return { ...data, asked:true, consent:yes, uid:data.uid ?? (yes ? newUid() : null) }
+}
+// Invia la coda salvata senza perdere ciò che viene aggiunto durante l'invio
+let running = null
+export function syncShare(store, url, fetchFn){
+  running ??= (async()=>{
+    const before = loadShare(store)
+    const after = await flushQueue(before, url, fetchFn)
+    const kept = new Set(after.queue.map(r=>JSON.stringify(r)))
+    const done = new Set(before.queue.map(r=>JSON.stringify(r)).filter(k=>!kept.has(k)))
+    const now = loadShare(store)
+    const next = { ...now, sent:now.sent+done.size, queue:now.queue.filter(r=>!done.has(JSON.stringify(r))) }
+    saveShare(store, next)
+    return next
+  })().finally(()=>{ running=null })
+  return running
 }

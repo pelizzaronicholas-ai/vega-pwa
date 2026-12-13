@@ -4,6 +4,10 @@ import { parseValue, afterWake, quickCommand, parseDuration } from './voiceParse
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 import { weatherUrl, parseWeather } from "./weather.js"
 import ShareSection from "./ShareSection.jsx"
+import ConsentDialog from "./ConsentDialog.jsx"
+import { loadShare, saveShare, setConsent, addProfiles, syncShare } from "./share.js"
+import { DATA_URL } from "./config.js"
+import { OTHER, RIFLES, BARRELS_IN, OPTICS } from "./gear.js"
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
@@ -95,6 +99,23 @@ function saveProfiles(p){try{localStorage.setItem(KEY_PROFILES,JSON.stringify(p)
 function loadState(){try{return JSON.parse(localStorage.getItem(KEY_STATE)||"{}")}catch{return{}}}
 function loadSettings(){try{return JSON.parse(localStorage.getItem(KEY_SETTINGS)||"{}")}catch{return{}}}
 function saveSettings(s){try{localStorage.setItem(KEY_SETTINGS,JSON.stringify(s))}catch{}}
+
+// Tendina con voce "Altro" a testo libero
+function GearSelect({ label, options, value, onChange, style }){
+  const [free, setFree] = useState(()=>!!value&&!options.includes(value))
+  return(
+    <>
+      <select aria-label={label} style={style} value={free?OTHER:(value||"")}
+        onChange={e=>{const v=e.target.value; setFree(v===OTHER); onChange(v===OTHER?"":v)}}>
+        <option value="">—</option>
+        {options.map(o=><option key={o} value={o}>{o}</option>)}
+        <option value={OTHER}>{OTHER}</option>
+      </select>
+      {free&&<input aria-label={label+" (altro)"} style={{...style,marginTop:6}} maxLength={60}
+        placeholder="scrivi il modello" value={value||""} onChange={e=>onChange(e.target.value)}/>}
+    </>
+  )
+}
 
 // Parser singolo stage (fallback generico)
 function parseStageText(txt){
@@ -666,6 +687,18 @@ export default function App(){
   const [activeProfileId, setActiveProfileId] = useState(()=>loadSettings().activeProfileId??null)
   const [editingProfile, setEditingProfile] = useState(null)
   useEffect(()=>saveProfiles(profiles),[profiles])
+  // Raccolta dati: la domanda compare una volta sola, al primo salvataggio di un profilo
+  const [askShare, setAskShare] = useState(false)
+  const sendShare = useCallback(()=>syncShare(window.localStorage, DATA_URL, window.fetch.bind(window)),[])
+  const shareProfiles = useCallback(list=>{
+    saveShare(window.localStorage, addProfiles(loadShare(window.localStorage), list)); sendShare()
+  },[sendShare])
+  const answerShare = yes => {
+    saveShare(window.localStorage, setConsent(loadShare(window.localStorage), yes))
+    setAskShare(false)
+    if(yes) shareProfiles(profiles)
+  }
+  useEffect(()=>{sendShare()},[sendShare])
 
   const activeProfile = profiles.find(p=>p.id===activeProfileId)
 
@@ -3088,6 +3121,19 @@ export default function App(){
             <div style={HDR}><span>GUN DATA</span></div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
+                <div style={LBL}>CARABINA</div>
+                <GearSelect label="Carabina" style={IN} options={RIFLES} value={ep.rifleName}
+                  onChange={v=>setEditingProfile(p=>({...p,rifleName:v}))}/>
+              </div>
+              <div>
+                <div style={LBL}>CANNA (POLLICI)</div>
+                <select aria-label="Lunghezza canna" style={IN} value={ep.barrelLengthIn??20} onChange={setN("barrelLengthIn")}>
+                  {[...new Set([...BARRELS_IN,ep.barrelLengthIn??20])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}"</option>)}
+                </select>
+              </div>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
+              <div>
                 <div style={LBL}>VELOCITÀ BOCCA</div>
                 <div style={INROW}>
                   <NumInput style={ep.useMvTempTable?{...INFIELD,color:"rgba(255,255,255,.3)"}:INFIELD}
@@ -3181,8 +3227,8 @@ export default function App(){
               </div>
               <div>
                 <div style={LBL}>MODELLO OTTICA</div>
-                <input style={{...IN,gridColumn:"1/-1"}} type="text" placeholder="es. Discovery XED 6-36x56"
-                  value={ep.scopeName??""} onChange={set("scopeName")}/>
+                <GearSelect label="Modello ottica" style={IN} options={OPTICS.map(o=>o.name)} value={ep.scopeName}
+                  onChange={v=>setEditingProfile(p=>({...p,scopeName:v}))}/>
               </div>
             </div>
           </div>
@@ -3404,6 +3450,8 @@ export default function App(){
                 if(idx>=0){const n=[...prev];n[idx]=editingProfile;return n}
                 return [...prev,editingProfile]
               })
+              if(DATA_URL&&!loadShare(window.localStorage).asked)setAskShare(true)
+              else shareProfiles([editingProfile])
               setActivePanel(null); setEditingProfile(null)
             }}>SALVA PROFILO</button>
             {profiles.find(p=>p.id===editingProfile.id)&&(
@@ -3418,9 +3466,12 @@ export default function App(){
         )
       })()}
 
+      {askShare&&<ConsentDialog onAnswer={answerShare}/>}
+
       {/* ═══ TAB SETUP ═══ */}
       {mainTab==="setup"&&(
-        <ShareSection unit={unit} context={d=>({
+        <ShareSection unit={unit} profiles={profiles} context={d=>({
+          rifle:activeProfile?.rifleName, barrelIn:activeProfile?.barrelLengthIn, optic:activeProfile?.scopeName, profileId:activeProfile?.id,
           ammo:ammoKey, bcModel:activeProfile?.bcModel||bcModel, mv:wx.mv??activeProfile?.mvMs??null,
           tempC:wx.temp, pressureHpa:wx.pressureHpa??null, humidity:wx.humidity??null, altM:wx.alt, scopeH, zeroM,
           predictedMrad:(physSolve(d,ammoKey,scopeH,zeroM,wx,1,bcModel,rifleOf(activeProfile))?.dropMoa??NaN)/3.4377,

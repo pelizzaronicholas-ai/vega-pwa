@@ -1,32 +1,33 @@
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { DATA_URL } from "./config.js"
-import { buildRecord, loadShare, saveShare, flushQueue } from "./share.js"
+import { buildRecord, loadShare, saveShare, syncShare, setConsent, addProfiles } from "./share.js"
 
 const box = { border:"1px solid #38412a", padding:14, marginBottom:12, fontFamily:"'Share Tech Mono',monospace", fontSize:13 }
 const field = { flex:1, minWidth:0, height:44, border:"1px solid #4a5535", background:"transparent", color:"inherit", padding:"0 10px", fontSize:16, outline:0 }
 const btn = { height:44, padding:"0 14px", border:"1px solid #4a5535", background:"transparent", color:"inherit", fontFamily:"inherit", cursor:"pointer" }
 
 // context(dist) → dati di arma/meteo e previsione del solver non tarato
-export default function ShareSection({ unit, context }){
+export default function ShareSection({ unit, context, profiles }){
   const [data, setData] = useState(()=>loadShare(window.localStorage))
   const [dist, setDist] = useState("")
   const [meas, setMeas] = useState("")
   const [msg, setMsg] = useState("")
   const [showPrivacy, setShowPrivacy] = useState(false)
-  useEffect(()=>saveShare(window.localStorage, data), [data])
 
-  const send = async next => setData(await flushQueue(next, DATA_URL, window.fetch.bind(window)))
+  const send = async next => { saveShare(window.localStorage, next); setData(await syncShare(window.localStorage, DATA_URL, window.fetch.bind(window))) }
 
   const toggle = () => {
-    const uid = data.uid ?? (crypto.randomUUID?.() ?? String(Date.now())+Math.random().toString(16).slice(2))
-    setData({ ...data, consent:!data.consent, uid })
+    const cur = loadShare(window.localStorage)
+    const next = addProfiles(setConsent(cur, !cur.consent), profiles)
+    setData(next); send(next)
   }
   const submit = e => {
     e.preventDefault()
     const d = +dist.replace(",", "."), m = +meas.replace(",", ".")
     const rec = meas.trim() && buildRecord({ ...context(d), uid:data.uid, dist:d, measuredMrad: unit==="MOA" ? m/3.4377 : m })
     if(!rec){ setMsg("Controlla distanza e alzo"); return }
-    const next = { ...data, queue:[...data.queue, rec] }
+    const cur = loadShare(window.localStorage)
+    const next = { ...cur, queue:[...cur.queue, rec] }
     setData(next); setDist(""); setMeas("")
     setMsg(DATA_URL ? "Invio..." : "Salvato sul telefono: l'invio non è ancora attivo")
     send(next).then(()=>DATA_URL && setMsg("Fatto"))
@@ -37,7 +38,7 @@ export default function ShareSection({ unit, context }){
       <div style={{fontWeight:700,letterSpacing:".08em",marginBottom:10}}>MIGLIORA VEGA</div>
       <label style={{display:"flex",gap:10,alignItems:"center",minHeight:44}}>
         <input type="checkbox" checked={data.consent} onChange={toggle} style={{width:22,height:22}}/>
-        <span>Invio in forma anonima i risultati che inserisco qui</span>
+        <span>Condivido i miei profili arma e i risultati che inserisco qui, senza nome né posizione</span>
       </label>
       {data.consent&&(
         <form onSubmit={submit} style={{display:"flex",flexDirection:"column",gap:8,marginTop:8}}>
@@ -53,7 +54,7 @@ export default function ShareSection({ unit, context }){
       {data.uid&&<div style={{marginTop:4,opacity:.5,fontSize:10,wordBreak:"break-all"}}>Codice anonimo: {data.uid}</div>}
       <div style={{display:"flex",gap:8,marginTop:8,flexWrap:"wrap"}}>
         <button style={btn} onClick={()=>setShowPrivacy(v=>!v)}>PRIVACY</button>
-        {data.queue.length>0&&<button style={btn} onClick={()=>setData({...data,queue:[]})}>SVUOTA CODA</button>}
+        {data.queue.length>0&&<button style={btn} onClick={()=>{const next={...loadShare(window.localStorage),queue:[]};saveShare(window.localStorage,next);setData(next)}}>SVUOTA CODA</button>}
       </div>
       {showPrivacy&&<iframe title="Informativa privacy" src="./privacy.html" style={{width:"100%",height:380,border:0,marginTop:8,background:"#fff"}}/>}
     </div>

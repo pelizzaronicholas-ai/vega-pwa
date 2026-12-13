@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { buildRecord, flushQueue } from "./share.js"
+import { buildRecord, flushQueue, buildProfile, addProfiles, setConsent, syncShare, loadShare, saveShare } from "./share.js"
 
 const base={uid:"u",ammo:"a",bcModel:"G7",dist:100,measuredMrad:1.83,altM:37}
 test("record is validated and coarsened",()=>{
@@ -15,4 +15,24 @@ test("queue is kept without consent and on failure",async()=>{
   assert.equal(r.queue.length,1)
   const ok=await flushQueue({...q,consent:true},"u",async()=>({ok:true,json:async()=>({ok:true})}))
   assert.deepEqual([ok.queue.length,ok.sent],[0,1])
+})
+
+const mem=()=>{const m={};return{getItem:k=>m[k]??null,setItem:(k,v)=>{m[k]=String(v)}}}
+test("profile record has gear but no name or notes",()=>{
+  const r=buildProfile({id:7,name:"Mario",notes:"x",rifleName:"CZ 457",barrelLengthIn:20,scopeName:"o",ammoKey:"a",mvMs:320},"u")
+  assert.deepEqual([r.type,r.rifle,r.barrelIn,r.profileId],["profile","CZ 457",20,"7"])
+  assert.ok(!JSON.stringify(r).includes("Mario")&&!("notes" in r))
+})
+test("profiles need consent, replace the queued copy and survive a concurrent save",async()=>{
+  const off={consent:false,queue:[],sent:0}
+  assert.equal(addProfiles(off,[{id:1}]),off)
+  let d=addProfiles(setConsent(off,true),[{id:1,mvMs:300}])
+  d=addProfiles(d,[{id:1,mvMs:310}])
+  assert.deepEqual([d.queue.length,d.queue[0].mv],[1,310])
+  const store=mem(); saveShare(store,d)
+  const r=await syncShare(store,"u",async()=>{
+    saveShare(store,addProfiles(loadShare(store),[{id:2}]))
+    return{ok:true,json:async()=>({ok:true})}
+  })
+  assert.deepEqual([r.queue.length,r.queue[0].profileId,r.sent],[1,"2",1])
 })

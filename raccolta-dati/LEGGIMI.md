@@ -1,6 +1,8 @@
 # Raccolta dati VEGA
 
-I risultati inviati dagli utenti finiscono in un foglio Google nella cartella `VEGA_dati` del tuo Drive.
+Profili e risultati condivisi finiscono in un foglio Google (schede `profili` e `risultati`) nella cartella `VEGA_dati` del tuo Drive.
+Sul Mac la cartella compare con Google Drive per desktop; per analizzare i dati esporta le schede in CSV.
+Le due schede si collegano con `uid` + `profileId`.
 
 ## Attivazione (una volta sola)
 1. Vai su https://script.google.com → Nuovo progetto, incolla `Code.gs`.
@@ -12,6 +14,6 @@ I risultati inviati dagli utenti finiscono in un foglio Google nella cartella `V
 "Chiunque" significa che chi conosce l'URL può scrivere righe: i dati vanno controllati prima di usarli.
 
 ## Usare i dati
-Scarica il foglio come CSV. Per ogni munizione confronta `measuredMrad` e `predictedMrad` alle varie distanze,
+Ogni 2-3 mesi scarica le schede come CSV. Per ogni munizione confronta `measuredMrad` e `predictedMrad` alle varie distanze,
 scarta i valori anomali e, se lo scarto è costante con molti utenti diversi (`uid`), correggi BC o fattore di taratura
 nella versione successiva. L'app non si aggiorna da sola: la correzione la decidi e la pubblichi tu.

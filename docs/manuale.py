@@ -37,7 +37,7 @@ tb([["", "App iOS (in prova)", "PWA web"],
 h("2. Schermate")
 tb([["Dove", "Cosa fa"],
     ["HOME", "Alzo e correzione vento, distanza, range card, riquadri Bersaglio, Vento, Timer e Truing"],
-    ["PROFILI", "Fino a 10 profili fucile: munizione, BC, velocità, zero, ottica"],
+    ["PROFILI", "Fino a 10 profili fucile: carabina, canna, ottica, munizione, BC, velocità, zero"],
     ["SETUP", "Aspetto, munizione rapida, ottica, unità, audio, voce, preset, elenco comandi"]], [30, 144])
 p("In alto scegli MOA o MRAD. Profili, stage e impostazioni restano salvati sul telefono.")
 
@@ -87,10 +87,11 @@ tb([["Azione", "Effetto"], ["BOOT breve o tocco", "Cambia schermata"], ["Swipe s
     ["KEY breve / lungo", "Avvia o bersaglio successivo / segna un colpo"],
     ["Dito sul timer 3 s", "Spegne (a timer fermo)"], ["Tocco 1 s o BOOT", "Accende"]], [78, 96])
 
-h("8. Migliora VEGA e privacy (app iOS)")
-p("Facoltativo: nel Setup, dopo aver colpito il bersaglio, inserisci distanza e alzo usato. I dati sono anonimi, "
-  "senza posizione. Il calcolatore non si modifica da solo: le correzioni arrivano con gli aggiornamenti. "
-  "Se l'invio non è ancora attivo, i risultati restano in coda sul telefono. L'informativa è nella stessa sezione.")
+h("8. Migliora VEGA e privacy")
+p("Facoltativo. Se acconsenti, a ogni salvataggio viene inviato il profilo (carabina, canna, ottica, munizione, BC, velocità), "
+  "senza il suo nome né le note. Nel Setup puoi inviare anche l'alzo usato dopo aver colpito il bersaglio. Un codice casuale collega "
+  "i tuoi invii; nessun nome né posizione. Il calcolatore non si modifica da solo: le correzioni arrivano con gli aggiornamenti. "
+  "Se l'invio non è ancora attivo, i dati restano sul telefono. L'informativa è nella stessa sezione.")
 
 SimpleDocTemplate("VEGA_Manuale.pdf", pagesize=A4, leftMargin=18*mm, rightMargin=18*mm, topMargin=16*mm,
                   bottomMargin=18*mm, title="VEGA — Manuale d'uso v3.0", author="Nicholas Pelizzaro"
