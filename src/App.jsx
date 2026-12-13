@@ -12,6 +12,9 @@ let _dk=true  // dark mode flag per sub-componenti
 const _grna=(a)=>_dk?`rgba(198,212,106,${a})`:`rgba(28,28,30,${Math.min(+a*1.5,.95)})`
 const CALYPSO_SERVICE = "0000180d-0000-1000-8000-00805f9b34fb" // Calypso Ultrasonic: data service
 const CALYPSO_WIND_CH = "00002a39-0000-1000-8000-00805f9b34fb" // 10 byte LE: u16 m/s*100, u16 gradi, batteria, temp...
+// Calypso di nuova generazione (nome WDOT-xxxxxx): seriale ASCII su UART trasparente Microchip. Formato ancora da decodificare.
+const UART_SERVICE = "49535343-fe7d-4ae5-8fa9-9fafd205e455"
+const UART_NOTIFY  = "0000fff2-0000-1000-8000-00805f9b34fb"
 
 // ═══════════════════════════════════════════════════════════════
 // CATALOGO MUNIZIONI
@@ -499,8 +502,24 @@ function Widget({label, color, onClick, children, badge, active}){
   )
 }
 
+function CalypsoRawLog({lines,onMark,onClear}){
+  const [copied,setCopied]=useState(false)
+  const copy=()=>navigator.clipboard?.writeText(lines.join("\n")).then(()=>setCopied(true),()=>setCopied(false))
+  return(
+    <div style={{marginTop:12,textAlign:"left"}}>
+      <div className="lbl" style={{marginBottom:6}}>DATI GREZZI · {lines.length} righe</div>
+      <textarea readOnly value={lines.slice(-200).join("\n")} style={{width:"100%",height:180,fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}/>
+      <div style={{display:"flex",gap:8,marginTop:8}}>
+        <button className="btn-prim" style={{flex:1}} onClick={onMark}>SEGNA</button>
+        <button className="btn-prim" style={{flex:1}} onClick={copy}>{copied?"COPIATO":"COPIA"}</button>
+        <button className="btn-prim" style={{flex:1}} onClick={()=>{setCopied(false);onClear()}}>SVUOTA</button>
+      </div>
+    </div>
+  )
+}
+
 // ═══════════════════════════════════════════════════════════════
-// APP PRINCIPALE — V.E.G.A v2.8.3
+// APP PRINCIPALE — V.E.G.A v2.8.4
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
 
@@ -769,6 +788,8 @@ export default function App(){
   const [bleName,      setBleName]      = useState("")
   const [bleError,     setBleError]     = useState("")
   const bleDevRef  = useRef(null)
+  const [rawLog,     setRawLog]     = useState(null) // null = nessun dispositivo seriale collegato
+  const pushRaw = useCallback(line=>setRawLog(l=>[...(l||[]),line].slice(-600)),[])
 
   // ── Visore LilyGO (Bluetooth, vedi visorDevice.js) ──
   const visorRef = useRef(null)
@@ -1102,24 +1123,39 @@ export default function App(){
   // ── BLE Calypso ──
   const connectCalypso = useCallback(async()=>{
     if(!navigator.bluetooth){setBleError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
-    setBleError("")
+    setBleError(""); setRawLog(null)
     let step="scelta" // fase in corso, per capire dove si ferma
     try{
       // nessun filtro: il nome annunciato cambia tra modelli e firmware, si sceglie dalla lista
       const device=await navigator.bluetooth.requestDevice({
         acceptAllDevices:true,
-        optionalServices:[CALYPSO_SERVICE,...["181a","180a","180f"].map(x=>`0000${x}-0000-1000-8000-00805f9b34fb`)], // UUID estesi: non tutti i browser BLE accettano i numeri
+        optionalServices:[CALYPSO_SERVICE,UART_SERVICE,...["181a","180a","180f"].map(x=>`0000${x}-0000-1000-8000-00805f9b34fb`)], // UUID estesi: non tutti i browser BLE accettano i numeri
       })
       bleDevRef.current=device; setBleName(device.name||"Calypso")
       step="connessione"
       const server=await device.gatt.connect()
       step="servizio"
-      let service
-      try{ service=await server.getPrimaryService(CALYPSO_SERVICE) }
-      catch{
-        const found=await server.getPrimaryServices().catch(()=>[])
-        device.gatt.disconnect()
-        throw new Error(`${device.name||"dispositivo"} non espone i dati vento (servizi: ${found.map(x=>x.uuid.slice(4,8)).join(", ")||"nessuno"})`)
+      device.addEventListener("gattserverdisconnected",()=>{setBleConnected(false);setBleName("")})
+      const service=await server.getPrimaryService(CALYPSO_SERVICE).catch(()=>null)
+      if(!service){
+        // protocollo nuovo: si registrano le righe cosi come arrivano
+        step="seriale"
+        const uart=await server.getPrimaryService(UART_SERVICE)
+        const rx=await uart.getCharacteristic(UART_NOTIFY)
+        let buf=""
+        const t0=Date.now(), stamp=()=>((Date.now()-t0)/1000).toFixed(2)
+        rx.addEventListener("characteristicvaluechanged",e=>{
+          const dv=e.target.value
+          for(let i=0;i<dv.byteLength;i++){
+            const c=dv.getUint8(i)
+            if(c===13||c===10){ if(buf)pushRaw(`${stamp()} ${buf}`); buf="" }
+            else buf+=c>=32&&c<127?String.fromCharCode(c):`\\x${c.toString(16).padStart(2,"0")}`
+          }
+          if(buf.length>80){pushRaw(`${stamp()} ${buf}`);buf=""}
+        })
+        await rx.startNotifications()
+        setRawLog(l=>l||[]); setBleConnected(true)
+        return
       }
       step="dati"
       const char=await service.getCharacteristic(CALYPSO_WIND_CH)
@@ -1130,7 +1166,6 @@ export default function App(){
         setWx(w=>({...w,wind,windAngle:wind>0?angle%360:w.windAngle})) // a vento nullo la direzione non ha senso
       })
       setBleConnected(true)
-      device.addEventListener("gattserverdisconnected",()=>{setBleConnected(false);setBleName("")})
     }catch(e){
       // mai muti: se la lista non si apre questo e' l'unico indizio (Bluefy puo lanciare errori senza messaggio)
       const msg=e?.message||(typeof e==="string"&&e)||e?.name||""
@@ -1138,7 +1173,7 @@ export default function App(){
         ?`Nessun dispositivo scelto${msg?`: ${msg}`:""}. Se la lista non si e' aperta, chiudi e riapri Bluefy`
         :`BLE (${step}): ${msg||"errore senza dettagli"}`)
     }
-  },[])
+  },[pushRaw])
 
   const disconnectCalypso = useCallback(()=>{
     bleDevRef.current?.gatt?.disconnect(); setBleConnected(false); setBleName("")
@@ -2230,6 +2265,7 @@ export default function App(){
               )}
             </div>
             {bleError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{bleError}</div>}
+            {rawLog&&<CalypsoRawLog lines={rawLog} onMark={()=>pushRaw("--- SEGNO ---")} onClear={()=>setRawLog([])}/>}
           </div>
           <div className="card">
             <div className="lbl" style={{marginBottom:8}}>VISORE (BLUETOOTH)</div>
@@ -3568,7 +3604,7 @@ export default function App(){
           {/* Info app */}
           <div style={{textAlign:"center",padding:"16px 0",color:SG,fontSize:10,
             fontFamily:"'Share Tech Mono',monospace"}}>
-            V·E·G·A v2.8.3 · Shooting Labs · Ballistics Engine G7/G1
+            V·E·G·A v2.8.4 · Shooting Labs · Ballistics Engine G7/G1
           </div>
         </div>
         )
@@ -3579,7 +3615,7 @@ export default function App(){
     <div style={{padding:"2px 12px",background:T.statusBg,
       borderTop:`1px solid ${T.navBorder}`,display:"flex",
       justifyContent:"space-between",alignItems:"center",flexShrink:0,fontSize:10}}>
-      <span style={{color:T.textDim}}>V·E·G·A v2.8.3</span>
+      <span style={{color:T.textDim}}>V·E·G·A v2.8.4</span>
       <span className="orb" style={{color:dk?GRN:"#007AFF"}}>
         {ammoKey.split(" ").slice(0,2).join(" ")} · {dist}m → {sol?`${signU(sol.dropMoa)} ${unitLbl}`:"—"}
       </span>
