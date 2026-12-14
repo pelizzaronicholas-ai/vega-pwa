@@ -60,6 +60,8 @@ export function parseValue(text){
   return null
 }
 
+const LETTER={a:'A',b:'B',bi:'B',c:'C',ci:'C',d:'D',di:'D',e:'E',f:'F',effe:'F',g:'G',gi:'G',h:'H',acca:'H'}
+
 // Comandi brevi, senza "Vega": vale solo se la frase intera È il comando,
 // così le chiacchiere in pedana non fanno partire nulla. null = non è un comando breve.
 export function quickCommand(text){
@@ -74,6 +76,12 @@ export function quickCommand(text){
     const secs=parseDuration(t.slice(5).trim())
     return secs===undefined ? null : {type:'timer',secs}
   }
+  // bersagli del reticolo: "bersaglio 75", "bersaglio bi 120", "bersaglio C", "cancella bersagli"
+  if(/^(cancella|svuota|azzera) (i )?(bersagli|reticolo)$/.test(t)) return {type:'clearTargets'}
+  let tg
+  if((tg=t.match(/^bersaglio (?:(a|b|bi|c|ci|d|di|e|f|effe|g|gi|h|acca) )?(\d{2,4})(?: ?(?:metri|metro|mt|m))?$/)) && +tg[2]>=10 && +tg[2]<=2000)
+    return {type:'target', letter:tg[1]?LETTER[tg[1]]:null, value:+tg[2]}
+  if((tg=t.match(/^bersaglio (a|b|bi|c|ci|d|di|e|f|effe|g|gi|h|acca)$/))) return {type:'target', letter:LETTER[tg[1]], value:null}
   let m
   if((m=t.match(/^(?:stage|palco) (\d{1,2})$/))) return {type:'stage',n:+m[1]}
   if((m=t.match(/^(?:distanza (?:a )?)?(\d{2,4})(?: ?(?:metri|metro|mt|m))?$/)) && +m[1]>=10 && +m[1]<=2000)

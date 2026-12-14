@@ -31,3 +31,10 @@ test('comandi brevi senza Vega: solo frase intera', () => {
   for(const s of ['vai pure avanti','via Roma 12','ci vediamo tra 150 metri','il timer non va','2 millirad a destra','distanza'])
     assert.equal(quickCommand(s),null,s)
 })
+
+test('reticle targets by voice',()=>{
+  assert.deepEqual(quickCommand('bersaglio settantacinque'),{type:'target',letter:null,value:75})
+  assert.deepEqual(quickCommand('bersaglio bi 120 metri'),{type:'target',letter:'B',value:120})
+  assert.deepEqual(quickCommand('bersaglio C'),{type:'target',letter:'C',value:null})
+  assert.deepEqual(quickCommand('cancella bersagli'),{type:'clearTargets'})
+})

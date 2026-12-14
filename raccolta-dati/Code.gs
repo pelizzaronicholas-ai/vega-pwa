@@ -1,6 +1,6 @@
 // Google Apps Script: riceve i risultati e li scrive in un foglio nella cartella "VEGA_dati"
 const FIELDS = ["v","uid","date","ammo","bcModel","dist","measuredMrad","predictedMrad","mv","tempC","pressureHpa","altM","scopeH","zeroM","humidity","rifle","barrelIn","optic","profileId"];
-const PROFILE_FIELDS = ["v","uid","date","profileId","rifle","barrelIn","optic","scopeUnit","clickValue","ammo","bcModel","bc","mv","scopeH","zeroM","twistCm"];
+const PROFILE_FIELDS = ["v","uid","date","profileId","rifle","barrelIn","optic","scopeUnit","clickValue","ammo","bcModel","bc","mv","scopeH","zeroM","twistCm","dragFactor"];
 const MAX_ROWS = 50000;
 
 // Da eseguire una volta a mano dall'editor: crea cartella e foglio
@@ -33,7 +33,13 @@ function doPost(e) {
     try {
       const sheet = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SHEET_ID")).getSheetByName(profile ? "profili" : "risultati");
       if (sheet.getLastRow() > MAX_ROWS) return out(false);
-      sheet.appendRow([new Date()].concat((profile ? PROFILE_FIELDS : FIELDS).map(k => clean(r[k]))));
+      const fields = profile ? PROFILE_FIELDS : FIELDS;
+      const row = [new Date()].concat(fields.map(k => clean(r[k])));
+      // Stesso utente, profilo (e distanza): si aggiorna la riga, così salvare 100 volte non pesa 100
+      const keys = ["uid", "profileId"].concat(profile ? [] : ["dist"]).map(k => fields.indexOf(k) + 1);
+      const at = sheet.getDataRange().getValues().findIndex((old, i) => i > 0 && keys.every(c => String(old[c]) === String(row[c])));
+      if (at < 0) sheet.appendRow(row);
+      else sheet.getRange(at + 1, 1, 1, row.length).setValues([row]);
     } finally {
       lock.releaseLock();
     }

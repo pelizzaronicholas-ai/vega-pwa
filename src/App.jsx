@@ -4,7 +4,9 @@ import { parseValue, afterWake, quickCommand, parseDuration } from './voiceParse
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 import { weatherUrl, parseWeather } from "./weather.js"
 import ShareSection from "./ShareSection.jsx"
-import ConsentDialog from "./ConsentDialog.jsx"
+import ReticleTab, { loadTraces, saveTraces } from "./ReticleTab.jsx"
+import { setTarget, autoRecord, makeTrace } from "./reticle.js"
+import { buildCard, findSameStage } from "./stageCard.js"
 import { loadShare, saveShare, setConsent, addProfiles, syncShare } from "./share.js"
 import { DATA_URL } from "./config.js"
 import { OTHER, RIFLES, BARRELS_IN, OPTICS } from "./gear.js"
@@ -687,17 +689,8 @@ export default function App(){
   const [activeProfileId, setActiveProfileId] = useState(()=>loadSettings().activeProfileId??null)
   const [editingProfile, setEditingProfile] = useState(null)
   useEffect(()=>saveProfiles(profiles),[profiles])
-  // Raccolta dati: la domanda compare una volta sola, al primo salvataggio di un profilo
-  const [askShare, setAskShare] = useState(false)
+  // Raccolta dati: con la spunta "Migliora VEGA" ogni salvataggio del profilo viene inviato
   const sendShare = useCallback(()=>syncShare(window.localStorage, DATA_URL, window.fetch.bind(window)),[])
-  const shareProfiles = useCallback(list=>{
-    saveShare(window.localStorage, addProfiles(loadShare(window.localStorage), list)); sendShare()
-  },[sendShare])
-  const answerShare = yes => {
-    saveShare(window.localStorage, setConsent(loadShare(window.localStorage), yes))
-    setAskShare(false)
-    if(yes) shareProfiles(profiles)
-  }
   useEffect(()=>{sendShare()},[sendShare])
 
   const activeProfile = profiles.find(p=>p.id===activeProfileId)
@@ -730,6 +723,21 @@ export default function App(){
   // ── Meteo ──
   const [wx, setWx] = useState({temp:15,alt:0,wind:0,windAngle:90,mv:null})
   const wxRef = useRef(wx)
+  // Meteo e previsione non tarata solo per i punti di oggi: per i vecchi le condizioni non sono note
+  const pointInfo = (p,t) => {
+    if(t.date!==new Date().toISOString().slice(0,10)) return {}
+    const s = physSolve(t.dist,p.ammoKey,p.scopeHeightCm,p.zeroM,wx,1,p.bcModel||bcModel,rifleOf(p))
+    return { tempC:wx.temp, pressureHpa:wx.pressureHpa??null, humidity:wx.humidity??null, altM:wx.alt,
+      mv:wx.mv??p.mvMs, predictedMrad:(s?.dropMoa??NaN)/3.4377 }
+  }
+  const shareProfiles = list => {
+    saveShare(window.localStorage, addProfiles(loadShare(window.localStorage), list, pointInfo)); sendShare()
+  }
+  const answerShare = (yes, sendNow=true) => {
+    saveShare(window.localStorage, setConsent(loadShare(window.localStorage), yes))
+    if(yes && sendNow) shareProfiles(profiles)
+    return loadShare(window.localStorage)
+  }
   useEffect(()=>{wxRef.current=wx},[wx])
 
   // ── Solver ──
@@ -751,6 +759,14 @@ export default function App(){
     if(!targets.length)return null
     const n=stages.filter(x=>x.id>5).length+1
     return{id:Date.now(),name:bName.trim()||`Stage ${n}`,desc:`${targets.length} bersagli`,par:+bPar||90,targets}
+  }
+  // salva lo stage in costruzione solo se non ce n'è già uno identico; ritorna quello da usare
+  const saveBuiltStage = ()=>{
+    const st=buildStage(); if(!st)return null
+    const same=findSameStage(stages,st,bName.trim())
+    if(same)return same
+    setStages(prev=>[...prev,st])
+    return st
   }
   const [sol,       setSol]       = useState(null)
   const [rangeCard, setRangeCard] = useState([])
@@ -903,6 +919,19 @@ export default function App(){
   const [visorBat,   setVisorBat]   = useState(null)
   const [visorUsed,  setVisorUsed]  = useState(false) // collegato almeno una volta: in stage si offre di ricollegarlo
 
+  // Reticolo: bersagli a mano o a voce (hold), dati IMU del visore (traccia)
+  const [retTargets, setRetTargets] = useState(()=>{try{return JSON.parse(localStorage.getItem("vega_reticle_v1")||"[]")}catch{return []}})
+  const [retSel, setRetSel] = useState(null)
+  const retRef = useRef(retTargets); retRef.current = retTargets
+  const mainTabRef = useRef(mainTab); mainTabRef.current = mainTab
+  const imuRef = useRef(null)
+  const autoRef = useRef({samples:[],shots:[]})   // cattura avviata dal visore
+  const noteRef = useRef("")
+  // stage esclusi dalla range card del visore
+  const [cardOff, setCardOff] = useState(()=>{try{return JSON.parse(localStorage.getItem("vega_cardoff_v1")||"[]")}catch{return []}})
+  useEffect(()=>{try{localStorage.setItem("vega_cardoff_v1",JSON.stringify(cardOff))}catch{}},[cardOff])
+  useEffect(()=>{try{localStorage.setItem("vega_reticle_v1",JSON.stringify(retTargets))}catch{}},[retTargets])
+
   const toggleVisor = useCallback(async()=>{
     if(visorRef.current){visorRef.current.disconnect();return}
     setVisorError("")
@@ -911,6 +940,17 @@ export default function App(){
       visorRef.current=await connectVisor({
         onMessage:m=>{
           if(m.t==="st")setVisorBat(m.bat)
+          if(m.t==="imu"){
+            if(imuRef.current){ imuRef.current(m); return }      // cattura avviata dall'app
+            autoRef.current=autoRecord(autoRef.current,m)
+            if(m.shot!=null)setTimeout(()=>{                     // 1 s dopo lo sparo: sessione salvata
+              const s=autoRef.current
+              if(s.samples.length<2||!s.shots.length)return
+              saveTraces([makeTrace(s,noteRef.current),...loadTraces()].slice(0,20))
+              autoRef.current={samples:s.samples,shots:[]}
+              window.dispatchEvent(new Event("vega-traces"))
+            },1000)
+          }
           if(m.t==="btn"&&m.a==="pos"){ // il visore e' andato avanti da scollegato: l'app si riallinea
             const st=stageRef.current; if(!st||+m.n!==Math.min(st.targets.length,32))return
             const i=+m.i, pending=stagePendingRef.current
@@ -1194,6 +1234,30 @@ export default function App(){
     visorStageSent.current=true
   },[visorOn,currentStage,stageActive,stagePending,tgtIdx,shotsLeft,unit,wx,ammoKey,scopeH,zeroM,bcModel,activeProfile])
 
+  // Reticolo: hold di ogni bersaglio nell'unità scelta
+  const retRows = retTargets.map(x=>{
+    const r=physSolve(x.dist,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))
+    return {...x, sol:!!r, e:r?visorValue(r.dropMoa,unit):0, w:r?visorValue(r.windMoa,unit):0}
+  })
+
+  const holdMsg = JSON.stringify({t:"hold",u:unit,pts:retRows.filter(r=>r.sol).map(r=>[r.id,r.dist,r.e,r.w])})
+  useEffect(()=>{if(visorOn)visorRef.current?.send(JSON.parse(holdMsg))},[visorOn,holdMsg])
+
+  // Range card personalizzata: una schermata per ogni stage salvato dall'utente
+  noteRef.current = activeProfile?.name||ammoKey
+  const solveNow = d=>physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))
+  const myStages = stages.filter(s=>s.id>5)
+  const cardMsg = JSON.stringify(buildCard(myStages.filter(s=>!cardOff.includes(s.id)),solveNow,unit))
+  useEffect(()=>{if(visorOn)visorRef.current?.send(JSON.parse(cardMsg))},[visorOn,cardMsg])
+  const cardViews = mainTab!=="reticle" ? [] : myStages.map(s=>({ id:s.id, name:s.name, on:!cardOff.includes(s.id),
+    rows:s.targets.map((t,i)=>{
+      const r=solveNow(t.dist)
+      return {label:t.berLabel||t.id||i+1, dist:t.dist, sol:!!r, e:r?visorValue(r.dropMoa,unit):0, w:r?visorValue(r.windMoa,unit):0}
+    })}))
+  const addCardStage = (name,dists)=>setStages(prev=>[...prev,{ id:Date.now(),
+    name:name||`Stage ${prev.filter(x=>x.id>5).length+1}`, desc:`${dists.length} bersagli`, par:90,
+    targets:dists.map((d,i)=>({id:i+1,dist:d,shots:1,pos:"Prono"})) }])
+
   // Visore: correzioni nell'unità scelta. + = su / destra
   useEffect(()=>{
     if(!visorOn)return
@@ -1397,6 +1461,9 @@ export default function App(){
     const q=quickCommand(t)
     if(q){
       timerAskRef.current=0
+      if(q.type==="target"){voiceTarget(q.value,q.letter);return}
+      if(q.type==="clearTargets"){setRetTargets([]);retRef.current=[];setRetSel(null);speak("Bersagli cancellati",true);return}
+      if(q.type==="dist"&&mainTabRef.current==="reticle"){voiceTarget(q.value);return}
       if(q.type==="go"||q.type==="next"){
         // Il riconoscitore confonde "via" e "vai": decide lo stato
         if(stagePendingRef.current){startStageRef.current?.();return}
@@ -1466,6 +1533,7 @@ export default function App(){
     const cmd=parseValue(t)
     if(cmd){
       const v=cmd.value
+      if(cmd.type==="dist"&&mainTabRef.current==="reticle"){voiceTarget(v);return}
       if(cmd.type==="dist"){
         setDist(v);distRef.current=v
         const r=physSolve(v,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
@@ -1490,6 +1558,21 @@ export default function App(){
   },[advanceTarget,nextGaraStage,startGara,loadStage,speakTarget,speak,ttsU,ttsW,startTimer,stopTimer,armTimer,setStagePar,stages,stageActive,currentStage,tgtIdx,wx])
 
   const timerAskRef = useRef(0)
+  // "bersaglio 75" aggiunge, "bersaglio B 120" imposta B, "bersaglio B" lo evidenzia e ne legge le hold
+  const voiceTarget = (value, letter) => {
+    let d=value, id=letter
+    if(d==null){
+      d=retRef.current.find(x=>x.id===letter)?.dist
+      if(!d){speak(`Bersaglio ${letter} non impostato`,true);return}
+    }else{
+      const r=setTarget(retRef.current,d,letter??undefined); if(!r.id)return
+      id=r.id; retRef.current=r.list; setRetTargets(r.list)
+    }
+    setRetSel(id); setMainTab("reticle"); setActivePanel(null)
+    if(!stageRef.current){setDist(d);distRef.current=d}
+    const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
+    speak(`${id}, ${d} metri`+(s?`: alza ${ttsU(s.dropMoa)}, vento ${ttsW(s.windMoa)}`:""),true)
+  }
   const timerRunningRef = useRef(false); timerRunningRef.current = timerRunning
   // Il microfono resta aperto quando cambia lo stato: legge sempre l'ultima versione dei comandi
   const commandRef = useRef(handleVoiceCommand); commandRef.current = handleVoiceCommand
@@ -2144,7 +2227,7 @@ export default function App(){
                   const s=physSolve(p.dist,ammoKey,scopeH,zeroM,wx,truingDF(prof),bcModel,rifleOf(prof))
                   if(!s)return null
                   const pred=unit==="MOA"?s.dropMoa:s.dropMrad
-                  return p.measuredMrad-(unit==="MOA"?s.dropMoa:s.dropMrad)
+                  return p.measuredMrad*(unit==="MOA"?3.4377:1)-(unit==="MOA"?s.dropMoa:s.dropMrad)
                 }).filter(d=>d!==null)
                 meanDelta=deltas.length?deltas.reduce((a,b)=>a+b,0)/deltas.length:null
               }
@@ -2570,9 +2653,9 @@ export default function App(){
             <button onClick={()=>setBRows(rs=>{const l=rs[rs.length-1];return[...rs,{id:Date.now(),dist:l?+l.dist+25:100,shots:l?l.shots:1,pos:l?l.pos:"Prono"}]})}
               style={{height:44,border:"1px dashed #4a5535",background:"transparent",color:"#c6d46a",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:14,cursor:"pointer"}}>+ AGGIUNGI BERSAGLIO</button>
             <div style={{display:"flex",gap:8}}>
-              <button onClick={()=>{const st=buildStage();if(st)setStages(prev=>[...prev,st])}}
+              <button onClick={saveBuiltStage}
                 style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"transparent",color:GRN,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:15,cursor:"pointer"}}>SALVA</button>
-              <button onClick={()=>{const st=buildStage();if(st){setStages(prev=>[...prev,st]);loadStage(st)}}}
+              <button onClick={()=>{const st=saveBuiltStage();if(st)loadStage(st)}}
                 style={{flex:2,height:52,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",letterSpacing:".14em",fontSize:18,cursor:"pointer"}}>CARICA STAGE</button>
             </div>
           </div>
@@ -3410,8 +3493,8 @@ export default function App(){
                   value={row.dist||""}
                   onChange={e=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.map(r=>r.id===row.id?{...r,dist:+e.target.value}:r)}))}/>
                 <NumInput step="0.001" style={{...IN,textAlign:"center"}} placeholder={unit==="MOA"?"MOA":"mrad"}
-                  value={row.measuredMrad??""}
-                  onChange={e=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.map(r=>r.id===row.id?{...r,measuredMrad:+e.target.value}:r)}))}/>
+                  value={row.measuredMrad==null?"":unit==="MOA"?+(row.measuredMrad*3.4377).toFixed(2):row.measuredMrad}
+                  onChange={e=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.map(r=>r.id===row.id?{...r,measuredMrad:unit==="MOA"?e.target.value/3.4377:+e.target.value}:r)}))}/>
                 <input type="date" style={{...IN,fontSize:10}}
                   value={row.date||""}
                   onChange={e=>setEditingProfile(p=>({...p,truingPoints:p.truingPoints.map(r=>r.id===row.id?{...r,date:e.target.value}:r)}))}/>
@@ -3442,6 +3525,8 @@ export default function App(){
               value={ep.notes??""} onChange={set("notes")}/>
           </div>
 
+          <ShareSection onConsent={yes=>answerShare(yes,false)}/>
+
           {/* ── Pulsanti ── */}
           <div style={{display:"flex",gap:8,marginBottom:8}}>
             <button className="btn-prim" style={{flex:1,fontSize:11}} onClick={()=>{
@@ -3450,8 +3535,7 @@ export default function App(){
                 if(idx>=0){const n=[...prev];n[idx]=editingProfile;return n}
                 return [...prev,editingProfile]
               })
-              if(DATA_URL&&!loadShare(window.localStorage).asked)setAskShare(true)
-              else shareProfiles([editingProfile])
+              shareProfiles([editingProfile])
               setActivePanel(null); setEditingProfile(null)
             }}>SALVA PROFILO</button>
             {profiles.find(p=>p.id===editingProfile.id)&&(
@@ -3466,17 +3550,18 @@ export default function App(){
         )
       })()}
 
-      {askShare&&<ConsentDialog onAnswer={answerShare}/>}
-
       {/* ═══ TAB SETUP ═══ */}
-      {mainTab==="setup"&&(
-        <ShareSection unit={unit} profiles={profiles} context={d=>({
-          rifle:activeProfile?.rifleName, barrelIn:activeProfile?.barrelLengthIn, optic:activeProfile?.scopeName, profileId:activeProfile?.id,
-          ammo:ammoKey, bcModel:activeProfile?.bcModel||bcModel, mv:wx.mv??activeProfile?.mvMs??null,
-          tempC:wx.temp, pressureHpa:wx.pressureHpa??null, humidity:wx.humidity??null, altM:wx.alt, scopeH, zeroM,
-          predictedMrad:(physSolve(d,ammoKey,scopeH,zeroM,wx,1,bcModel,rifleOf(activeProfile))?.dropMoa??NaN)/3.4377,
-        })}/>
+      {mainTab==="reticle"&&(
+        <ReticleTab rows={retRows} unit={unit} targets={retTargets} setTargets={setRetTargets}
+          selected={retSel} onSelect={t=>{setRetSel(t.id);if(!stageRef.current){setDist(t.dist);distRef.current=t.dist}}}
+          windText={`Vento ${(+wx.wind).toFixed(1)} m/s.`} stage={currentStage}
+          imuRef={imuRef} send={m=>visorRef.current?.send(m)} visorOn={visorOn}
+          note={activeProfile?.name||ammoKey} cards={cardViews} onAddStage={addCardStage}
+          onDeleteStage={id=>setStages(prev=>prev.filter(y=>y.id!==id))}
+          onToggleCard={id=>setCardOff(list=>list.includes(id)?list.filter(x=>x!==id):[...list,id])}/>
       )}
+
+      {mainTab==="setup"&&<ShareSection onConsent={answerShare}/>}
       {mainTab==="setup"&&(()=>{
         // Colori Setup — adattivi al tema corrente
         const SB = dk ? "rgba(143,184,196,.9)" : "#007AFF"
@@ -3800,6 +3885,7 @@ export default function App(){
     <nav className="bottom-nav">
       {[
         {tab:"home",   icon:"⊙", label:"HOME"},
+        {tab:"reticle",icon:"⌖",label:"RETICOLO"},
         {tab:"profiles",icon:"👤",label:"PROFILI"},
         {tab:"setup",  icon:"⚙", label:"SETUP"},
       ].map(({tab,icon,label})=>(

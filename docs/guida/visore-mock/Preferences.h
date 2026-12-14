@@ -1,0 +1,2 @@
+#include "mock.h"
+struct Preferences{void begin(const char*,bool){} String getString(const char*,const char*){return "";} void putString(const char*,const String&){} void putInt(const char*,int){} int getInt(const char*,int d){return d;} void putBytes(const char*,const void*,size_t){} size_t getBytes(const char*,void*,size_t){return 0;} float getFloat(const char*,float d){return d;} void putFloat(const char*,float){}};

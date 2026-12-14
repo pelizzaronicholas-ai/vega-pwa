@@ -1,4 +1,4 @@
-// Raccolta facoltativa di risultati di tiro: anonima, senza coordinate, inviata solo col consenso
+// Raccolta facoltativa di profili e punti di truing: anonima, senza coordinate, inviata solo col consenso
 export const KEY_SHARE = "vega_share_v1"
 const round = (v,d) => Number.isFinite(+v) && v!==null && v!=="" ? +(+v).toFixed(d) : null
 
@@ -26,6 +26,7 @@ export function buildProfile(p, uid, date=new Date().toISOString()){
     scopeUnit:text(p.scopeUnit,6), clickValue:round(p.clickValue,3),
     ammo:text(p.ammoKey), bcModel:text(p.bcModel,10), bc:round(p.bcValue,4), mv:round(p.mvMs,1),
     scopeH:round(p.scopeHeightCm,1), zeroM:round(p.zeroM,0), twistCm:round(p.twistCm,2),
+    dragFactor: p.useTruing ? round(p.customDragFactor,4) : 1,
   }
 }
 export function loadShare(store){
@@ -50,15 +51,25 @@ export async function flushQueue(data, url, fetchFn){
 }
 
 const newUid = () => globalThis.crypto?.randomUUID?.() ?? Date.now().toString(16)+Math.random().toString(16).slice(2)
-// Un profilo ancora in coda viene sostituito dalla versione più recente
-export function addProfiles(data, profiles){
-  if(!data.consent) return data
-  const recs = profiles.map(p=>buildProfile(p, data.uid))
-  const ids = new Set(recs.map(r=>r.profileId))
-  return { ...data, queue:[...data.queue.filter(r=>r.type!=="profile"||!ids.has(r.profileId)), ...recs] }
+// I punti di truing del profilo diventano risultati; meteo e previsione li fornisce pointInfo(profilo, punto)
+function buildPoints(p, uid, pointInfo){
+  return (p.truingPoints??[]).map(t=>buildRecord({
+    uid, date:t.date||undefined, dist:t.dist, measuredMrad:t.measuredMrad??"", profileId:p.id,
+    rifle:p.rifleName, barrelIn:p.barrelLengthIn, optic:p.scopeName, ammo:p.ammoKey??"", bcModel:p.bcModel??"",
+    mv:p.mvMs, scopeH:p.scopeHeightCm, zeroM:p.zeroM, ...pointInfo(p,t),
+  })).filter(Boolean)
 }
+const slot = r => `${r.type??"point"}|${r.profileId}|${r.dist??""}`
+// Ciò che è ancora in coda viene sostituito dalla versione più recente
+export function addProfiles(data, profiles, pointInfo=()=>({})){
+  if(!data.consent) return data
+  const recs = profiles.flatMap(p=>[buildProfile(p, data.uid), ...buildPoints(p, data.uid, pointInfo)])
+  const slots = new Set(recs.map(slot))
+  return { ...data, queue:[...data.queue.filter(r=>!slots.has(slot(r))), ...recs] }
+}
+// Togliendo il consenso si svuota anche la coda
 export function setConsent(data, yes){
-  return { ...data, asked:true, consent:yes, uid:data.uid ?? (yes ? newUid() : null) }
+  return { ...data, consent:yes, queue:yes ? data.queue : [], uid:data.uid ?? (yes ? newUid() : null) }
 }
 // Invia la coda salvata senza perdere ciò che viene aggiunto durante l'invio
 let running = null

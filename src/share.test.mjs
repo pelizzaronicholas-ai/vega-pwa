@@ -36,3 +36,12 @@ test("profiles need consent, replace the queued copy and survive a concurrent sa
   })
   assert.deepEqual([r.queue.length,r.queue[0].profileId,r.sent],[1,"2",1])
 })
+
+test("truing points are sent with the profile; revoking empties the queue",()=>{
+  const p={id:3,ammoKey:"a",truingPoints:[{dist:100,measuredMrad:1.8,date:"2026-12-01"},{dist:150,measuredMrad:null}]}
+  let d=addProfiles(setConsent({consent:false,queue:[],sent:0},true),[p],()=>({tempC:5}))
+  d=addProfiles(d,[p],()=>({tempC:5}))
+  assert.deepEqual(d.queue.map(r=>r.type??r.dist),["profile",100])
+  assert.deepEqual([d.queue[1].tempC,d.queue[1].date],[5,"2026-12-01"])
+  assert.equal(setConsent(d,false).queue.length,0)
+})

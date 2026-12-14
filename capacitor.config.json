@@ -3,5 +3,13 @@
   "appName": "VEGA",
   "webDir": "dist-native",
   "backgroundColor": "#12150d",
-  "ios": { "contentInset": "always" }
+  "ios": {
+    "contentInset": "always",
+    "includePlugins": [
+      "@capacitor-community/bluetooth-le",
+      "@capacitor/geolocation",
+      "@capacitor/preferences",
+      "@capgo/capacitor-speech-recognition"
+    ]
+  }
 }

@@ -9,10 +9,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test src/*.test.mjs src/native/*.test.mjs",
-    "ios:sync": "vite build --mode native && cap sync ios"
+    "ios:sync": "vite build --mode native && cap sync ios",
+    "postinstall": "node scripts/patch-speech.mjs"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.4.0",
+    "@capacitor-community/text-to-speech": "^8.0.2",
+    "@capacitor/android": "^8.7.1",
     "@capacitor/core": "^8.7.1",
     "@capacitor/geolocation": "^8.2.6",
     "@capacitor/ios": "^8.7.1",

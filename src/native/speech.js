@@ -33,12 +33,14 @@ export function createSpeechRecognition(plugin){
         this.#handles = [
           await plugin.addListener("partialResults", e=>this.#partial(e)),
           await plugin.addListener("listeningState", e=>{ if(e.status==="stopped"||e.state==="stopped") this.#finish() }),
-          await plugin.addListener("error", e=>this.onerror?.({ error: /no speech/i.test(e.message)?"no-speech":e.code })),
+          // iOS dice "no speech", Android NO_MATCH / SPEECH_TIMEOUT: silenzio, non un errore
+          await plugin.addListener("error", e=>this.onerror?.({ error: /no speech/i.test(e.message)||/^(NO_MATCH|SPEECH_TIMEOUT)$/.test(e.code)?"no-speech":e.code })),
         ]
         if(this.#aborted) return this.#removeListeners()
         const local = await plugin.isOnDeviceRecognitionAvailable({ language:this.lang }).then(r=>!!r.available, ()=>false)
         await plugin.start({ language:this.lang, partialResults:true, maxResults:1, preferLegacyRecognizer:true,
-          useOnDeviceRecognition:local, contextualStrings:HINTS })
+          useOnDeviceRecognition:local, contextualStrings:HINTS,
+          muteRecognizerBeep:true })   // Android: niente bip a ogni riavvio (iOS lo ignora)
         if(this.#aborted) return void stopNative()   // fermato mentre partiva
         this.onstart?.()
       }catch(e){

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VEGA</string>
+    <string name="title_activity_main">VEGA</string>
+    <string name="package_name">com.nicholaspelizzaro.vega</string>
+    <string name="custom_url_scheme">com.nicholaspelizzaro.vega</string>
+</resources>
