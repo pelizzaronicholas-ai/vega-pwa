@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { getMeta, getBlob, putMeta, delClip } from "./store.js"
 import Overlay, { SAFE } from "./Overlay.jsx"
-import { GRN, RED, BLUE, CYN, f, sg, elev, wind, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider } from "./ui.jsx"
+import { GRN, RED, BLUE, CYN, AMB, ang, f, sg, elev, wind, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider } from "./ui.jsx"
 
 const RATES=[0.5,1,0.25]
 // Shot list: video in alto, valori del colpo, cerchio del cant, dati VEGA ricostruiti dai dati salvati
-export default function Detail({id,onBack}){
+export default function Detail({id,info,onBack}){
   const [meta,setMeta]=useState(null)
   const [url,setUrl]=useState(null)
   const [err,setErr]=useState(null)
@@ -69,7 +69,7 @@ export default function Detail({id,onBack}){
   let live=meta.samples[0]||null
   for(let i=0;i<meta.samples.length;i++){if(meta.samples[i].t<=cur)live=meta.samples[i];else break}
   const val=S||live||{}
-  const unit=meta.unit||"MOA"
+  const unit=(info&&info.unit)||"MOA"   // unità scelta nel Setup (i dati restano salvati in MOA)
   const o=ui.op
   const cantShown=S?S.c:null
 
@@ -98,7 +98,8 @@ export default function Detail({id,onBack}){
       {shots.length>0?<>
         <div style={{position:"absolute",left:16,top:246}}><div style={NUM(30)}>Shot {sel+1}/{shots.length}</div><div style={NUM(20,GRN)}>{secs(S.tm!=null?S.tm:S.t)} sec{S.src==="auto"?"":" · manuale"}</div></div>
         <button style={{...BT,position:"absolute",right:16,top:248,width:96,height:56,fontSize:20}} onClick={()=>setRate(r=>RATES[(RATES.indexOf(r)+1)%RATES.length])}>{String(rate).replace(".",",")}X</button>
-        <div style={{position:"absolute",left:10,top:329,width:234,height:64}}><Trio c={S.c==null?"n.d.":f(S.c)+"°"} s={S.s==null?"n.d.":f(S.s)+" MOA"} b={S.p==null?"n.d.":f(S.p)+"°"} size={24}/></div>
+        <div style={{position:"absolute",left:10,top:329,width:234,height:64}}><Trio c={S.c==null?"n.d.":f(S.c)+"°"} s={ang(S.s,unit)} b={S.p==null?"n.d.":f(S.p)+"°"} size={24}/></div>
+        {!meta.visor&&<div style={{position:"absolute",left:16,top:440,width:230,color:AMB,font:"700 13px 'Barlow Condensed',sans-serif",letterSpacing:".08em"}}>INCLINAZIONI NON REGISTRATE · Visore non collegato durante la ripresa</div>}
         <div style={{position:"absolute",left:250,top:315,width:124,height:123,borderRadius:"50%",border:`8px solid ${RED}`,boxSizing:"border-box",opacity:o}}>
           <div style={{position:"absolute",left:0,right:0,top:13,textAlign:"center",...NUM(22)}}>{cantShown==null?"n.d.":f(cantShown)+"°"}</div>
           <div style={{position:"absolute",left:14,right:14,top:55,height:4,background:BLUE,transform:`rotate(${cantShown||0}deg)`}}/>

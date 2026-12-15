@@ -4,6 +4,8 @@ export const GRN="#c6d46a", RED="#ef4b3a", BLUE="#4aa3ff", YEL="#ffd23f", AMB="#
 export const f=(n,d=1)=>n==null||isNaN(n)?"—":Number(n).toFixed(d).replace(".",",")
 export const sg=(n,d=2)=>n==null||isNaN(n)?"—":(n>=0?"+":"")+f(n,d)
 const conv=(moa,unit)=>unit==="MOA"?moa:moa/3.4377
+export const ulab=(unit)=>unit==="MOA"?"MOA":"mrad"
+export const ang=(moa,unit,d=1)=>moa==null?"n.d.":f(conv(moa,unit),d)+" "+ulab(unit)   // angolo interno in MOA -> unità scelta nel Setup
 export const elev=(moa,unit)=>moa==null?"—":sg(conv(moa,unit))
 export const wind=(moa,unit)=>{if(moa==null)return "—";const v=conv(moa,unit),s=f(Math.abs(v));return +Math.abs(v).toFixed(2)===0?s:`${s} ${v>0?"DX":"SX"}`}
 export const clock=(ms)=>{const s=Math.max(0,Math.floor(ms/1000));return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`}

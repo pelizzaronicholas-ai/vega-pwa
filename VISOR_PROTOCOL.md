@@ -41,3 +41,6 @@ Visore → app, `t:"imu"`:
 - `{"t":"imu","cal":0}` calibrazione in corso (fucile fermo 1 s), `"cal":1` sensore pronto
 - `{"t":"imu","s":[[ms,yaw,pitch,cant],...]}` 50 campioni/s a blocchi di 10. ms dall'inizio; yaw/pitch in centesimi di mrad (+ destra, + alto); cant in decimi di grado (+ troppo a destra)
 - `{"t":"imu","shot":ms}` sparo rilevato dal picco di rinculo
+
+## Uso nella Sessione video (app)
+La Sessione riceve i messaggi `imu` per cant, inclinazione canna, stabilità e traccia, e usa `shot` come rilevatore di colpo. Per avere i campioni l'app invia `{"t":"rec","on":1}` all'apertura della cattura e `{"t":"rec","on":0}` all'uscita. Il visore calibra a fucile fermo (`cal:0` → `cal:1`) prima di inviare campioni. Senza visore collegato, o senza IMU, la Sessione mostra le inclinazioni come "n.d.". Il telefono non è mai sorgente di queste misure. Il protocollo non cambia.

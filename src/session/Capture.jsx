@@ -1,19 +1,16 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { putClip, pickMime, spaceInfo } from "./store.js"
-import { askSensors, startMotion, traceOf } from "./motion.js"
+import { makeFeed, onImu, isLive, traceOf, feedNote } from "./visorFeed.js"
 import Overlay, { SAFE } from "./Overlay.jsx"
-import { GRN, RED, BLUE, YEL, AMB, CYN, f, sg, elev, wind, clock, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider, Slider } from "./ui.jsx"
+import { GRN, RED, BLUE, YEL, AMB, CYN, f, sg, elev, wind, clock, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider, Slider, ang, ulab } from "./ui.jsx"
 
 const W=844, H=390
-const MOUNTS=[["rigido","SUL FUCILE"],["treppiede","TREPPIEDE"],["mano","A MANO"]]
 
 // info = valori VEGA in sola lettura: {profile, dist, unit, dropMoa, windMoa, wind, timerSecs, timerRunning}
 export default function Capture({info,onClose}){
   const [phase,setPhase]=useState("idle")   // idle | ready | rec | saving
   const [msg,setMsg]=useState(null)
   const [ui,setUi]=useState(loadUi)
-  const [mount,setMount]=useState("rigido")
-  const [sign,setSign]=useState(1)
   const [auto,setAuto]=useState(true)
   const [flash,setFlash]=useState(false)
   const [level,setLevel]=useState(0)
@@ -21,31 +18,38 @@ export default function Capture({info,onClose}){
   const [,setTick]=useState(0)
   const box=useRef(null), vid=useRef(null), stream=useRef(null), rec=useRef(null), chunks=useRef([])
   const infoRef=useRef(info); infoRef.current=info
-  const sens=useRef({c:0,p:0,ok:false,stab:null,buf:[]}), offs=useRef({c:0,p:0})
-  const stopSens=useRef(null), au=useRef(null), tick=useRef(0)
+  const sens=useRef(makeFeed())   // dati del Visore (cant, canna, stabilità): mai dai sensori del telefono
+  const au=useRef(null), tick=useRef(0), recSent=useRef(false)
   const R=useRef({t0:0,samples:[],shots:[],last:-1e9,thumb:null})
   const tm0=useRef(null), tmPrev=useRef(false)
   const uiRef=useRef(ui); uiRef.current=ui
   const autoRef=useRef(auto); autoRef.current=auto
-  const signRef=useRef(sign); signRef.current=sign
   const phaseRef=useRef(phase); phaseRef.current=phase
   const fit=useFit(box,W,H)
 
   const cleanup=useCallback(()=>{
-    clearInterval(tick.current); stopSens.current?.(); stopSens.current=null
+    clearInterval(tick.current)
     if(au.current){cancelAnimationFrame(au.current.raf);try{au.current.ctx.close()}catch(e){}; au.current=null}
     stream.current?.getTracks().forEach(t=>t.stop()); stream.current=null
   },[])
   useEffect(()=>{spaceInfo().then(setSpace);return cleanup},[cleanup])
+  // il Visore manda i messaggi imu: li riceviamo da App tramite info.imuHook (non consuma i messaggi, la traccia volata continua a funzionare)
+  useEffect(()=>{
+    const h=infoRef.current.imuHook; if(!h)return
+    h.current=(m)=>{ const shot=onImu(sens,m); if(shot&&phaseRef.current==="rec"){const n=performance.now(); if(n-R.current.last>500){R.current.last=n;addShot("visor")}} }
+    return()=>{h.current=null; if(recSent.current){infoRef.current.visorSend?.({t:"rec",on:0});recSent.current=false}}
+  },[])
+  const visorOn=!!info.visorOn
+  useEffect(()=>{ if(phase!=="idle"&&visorOn){infoRef.current.visorSend?.({t:"rec",on:1});recSent.current=true} },[phase==="idle",visorOn])
   const setUiS=(p)=>{const n={...uiRef.current,...p};setUi(n);saveUi(n)}
 
-  const cantNow=()=>sens.current.ok?+(signRef.current*sens.current.c-offs.current.c).toFixed(2):null
-  const pitchNow=()=>sens.current.ok?+(sens.current.p-offs.current.p).toFixed(2):null
+  const cantNow=()=>isLive(sens.current)?+sens.current.c.toFixed(2):null
+  const pitchNow=()=>isLive(sens.current)?+sens.current.p.toFixed(2):null
   const tmNow=()=>tm0.current!=null?Math.round(performance.now()-tm0.current):null
   const snap=()=>{
     const i=infoRef.current
     return {d:i.dist,e:i.dropMoa,w:i.windMoa,ws:i.wind,c:cantNow(),p:pitchNow(),
-      s:sens.current.stab!=null?+sens.current.stab.toFixed(2):null,tm:tmNow()}
+      s:isLive(sens.current)&&sens.current.stab!=null?+sens.current.stab.toFixed(2):null,tm:tmNow()}
   }
   const addShot=(src)=>{
     const t=Math.round(performance.now()-R.current.t0)
@@ -56,14 +60,12 @@ export default function Capture({info,onClose}){
   const startCamera=async()=>{
     setMsg(null)
     try{
-      await askSensors()
       const s=await navigator.mediaDevices.getUserMedia({
         video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}},
         audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},
       })
       stream.current=s
       vid.current.srcObject=s; vid.current.muted=true; await vid.current.play().catch(()=>{})
-      stopSens.current=startMotion(sens)
       const AC=window.AudioContext||window.webkitAudioContext
       const ctx=new AC(); await ctx.resume().catch(()=>{})
       const an=ctx.createAnalyser(); an.fftSize=1024
@@ -132,7 +134,7 @@ export default function Capture({info,onClose}){
     const blob=new Blob(chunks.current,{type:r.mimeType||pickMime()||"video/mp4"})
     const i=infoRef.current
     const meta={id:"c"+Date.now(),created:Date.now(),profile:i.profile,unit:i.unit,mime:blob.type,bytes:blob.size,
-      durationMs,startDelayMs:R.current.delayMs,mount,sign,off:{...offs.current},timerSet:i.timerSecs,
+      durationMs,startDelayMs:R.current.delayMs,mount:"treppiede",src:"visor",visor:R.current.samples.some(x=>x.c!=null),timerSet:i.timerSecs,
       thumb:R.current.thumb,samples:R.current.samples,shots:R.current.shots}
     try{ await putClip(meta,blob); cleanup(); onClose(meta.id) }
     catch(e){
@@ -141,7 +143,6 @@ export default function Capture({info,onClose}){
     }
   }
 
-  const zero=()=>{ if(sens.current.ok)offs.current={c:signRef.current*sens.current.c,p:sens.current.p} }
   const exit=()=>{ if(phase==="rec"||phase==="saving")return; cleanup(); onClose(null) }
 
   // valori correnti
@@ -152,8 +153,8 @@ export default function Capture({info,onClose}){
   const base=i=>i.tm!=null?i.tm:i.t
   const first=shots.length?base(shots[0]):null
   let best=null; for(let k=1;k<shots.length;k++){const d=base(shots[k])-base(shots[k-1]);if(d>0&&(best==null||d<best))best=d}
-  const c=cantNow(), p=pitchNow(), st=sens.current.stab
-  const tr=traceOf(sens.current.buf||[])
+  const c=cantNow(), p=pitchNow(), st=isLive(sens.current)?sens.current.stab:null, note=feedNote(sens.current,visorOn)
+  const tr=note?[]:traceOf(sens.current.buf||[])
   const pts=tr.map(([x,y])=>`${(100+Math.max(-90,Math.min(90,x*40))).toFixed(1)},${(90+Math.max(-80,Math.min(80,y*40))).toFixed(1)}`)
   const portrait=fit.w<fit.h
   const I=infoRef.current
@@ -167,8 +168,9 @@ export default function Capture({info,onClose}){
       {phase==="idle"&&(
         <div style={{position:"absolute",inset:0,background:"rgba(10,12,8,.92)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12,padding:16,textAlign:"center"}}>
           <div style={{font:"400 24px 'Saira Stencil One',sans-serif",color:GRN}}>SESSIONE</div>
-          <div style={{color:"#d9dfb8",fontSize:13,maxWidth:420}}>Tieni il telefono in orizzontale. Come è montato?</div>
-          <div style={{display:"flex",gap:8}}>{MOUNTS.map(([k,l])=><button key={k} onClick={()=>setMount(k)} style={{...BT,width:120,height:56,fontSize:14,borderColor:mount===k?GRN:"#38412a",color:mount===k?GRN:"#7a7f66"}}>{l}</button>)}</div>
+          <div style={{color:"#d9dfb8",fontSize:13,maxWidth:420}}>Telefono in orizzontale su treppiede. Cant, inclinazione canna e stabilità arrivano dal Visore sul fucile, non dal telefono.</div>
+          <div style={{color:visorOn?GRN:AMB,fontSize:13}}>{visorOn?"◉ Visore collegato":"○ Visore non collegato: le inclinazioni risulteranno n.d."}</div>
+          {!visorOn&&info.visorConnect&&<button style={{...BT,width:260,height:56,fontSize:15,borderColor:AMB,color:AMB}} onClick={()=>info.visorConnect()}>COLLEGA VISORE</button>}
           <button style={{...BT,width:260,height:64,fontSize:20}} onClick={startCamera}>ATTIVA CAMERA</button>
           <button style={{...BT,width:260,height:56,fontSize:15,borderColor:"#38412a",color:"#9aa07a"}} onClick={exit}>‹ INDIETRO</button>
           {space&&<div style={{color:"#9aa07a",fontSize:12}}>Spazio libero: {space.freeMB} MB</div>}
@@ -194,11 +196,11 @@ export default function Capture({info,onClose}){
               <circle cx="100" cy="90" r="34" stroke="#fff" strokeWidth="1.5" strokeDasharray="4 5" opacity=".7"/>
               {pts.length>1&&<polyline points={pts.join(" ")} stroke={YEL} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round"/>}
             </svg>
-            <div style={{position:"absolute",left:640,top:226,...NUM(34,YEL)}}>{st==null?"n.d.":f(st)+" MOA"}</div>
+            <div style={{position:"absolute",left:640,top:226,...NUM(34,YEL)}}>{ang(st,I.unit)}</div>
             {/* tempo */}
             <div style={{position:"absolute",left:22,top:12}}><div style={NUM(54)}>{secs(tmShown)}<span style={{fontSize:22}}> sec</span></div>
               <div style={{display:"flex",gap:22,marginTop:6}}><div><div style={LB}>SET</div><div style={NUM(22)}>{f(I.timerSecs,2)}</div></div><div><div style={LB}>Best Delta</div><div style={NUM(22)}>{best==null?"—":secs(best)}</div></div></div></div>
-            <div style={{position:"absolute",left:22,top:118}}><Trio c={c==null?"n.d.":f(c)+"°"} s={st==null?"n.d.":f(st)+" MOA"} b={p==null?"n.d.":f(p)+"°"}/></div>
+            <div style={{position:"absolute",left:22,top:118}}><Trio c={c==null?"n.d.":f(c)+"°"} s={ang(st,I.unit)} b={p==null?"n.d.":f(p)+"°"}/></div>
             {/* Shots */}
             <div style={{position:"absolute",left:322,top:303,width:200,textAlign:"center"}}><div style={NUM(26)}>Shots: {shots.length}</div>
               <div style={{display:"flex",justifyContent:"center",gap:16,marginTop:4}}><div><div style={LB}>Best Delta</div><div style={NUM(17)}>{best==null?"—":secs(best)}</div></div><div><div style={LB}>First shot</div><div style={NUM(17)}>{first==null?"—":secs(first)}</div></div></div></div>
@@ -210,19 +212,16 @@ export default function Capture({info,onClose}){
                 <div><div style={{...LB,color:CYN}}>DERIVA</div><div style={NUM(24,CYN)}>{wind(I.windMoa,I.unit)}</div></div>
                 <div><div style={{...LB,color:CYN}}>VENTO</div><div style={NUM(24,CYN)}>{f(I.wind)} m/s</div></div></div></div>
           </div>
+          {note&&<div style={{position:"absolute",left:222,top:76,width:400,textAlign:"center",color:AMB,font:"700 15px 'Barlow Condensed',sans-serif",letterSpacing:".1em",...TS}}>{note}</div>}
+          {!visorOn&&info.visorConnect&&phase==="ready"&&<button style={{...BT,position:"absolute",left:16,top:196,width:130,height:56,fontSize:13,borderColor:AMB,color:AMB}} onClick={()=>info.visorConnect()}>COLLEGA VISORE</button>}
           {/* comandi: sempre pieni */}
           {phase==="rec"&&<>
             <div style={{position:"absolute",left:16,top:196,display:"flex",gap:6}}>
-              <button style={{...BT,width:64,height:56,fontSize:12}} onClick={zero}>AZZERA</button>
-              <button style={{...BT,width:64,height:56,fontSize:12}} onClick={()=>setSign(x=>-x)}>± CANT</button>
               <button style={{...BT,width:64,height:56,fontSize:12,borderColor:auto?GRN:"#38412a",color:auto?GRN:"#7a7f66"}} onClick={()=>setAuto(a=>!a)}>AUDIO {auto?"ON":"OFF"}</button>
               <button style={{...BT,width:64,height:56,fontSize:12,color:"#9aa07a",borderColor:"#38412a"}} disabled={!shots.length} onClick={()=>{R.current.shots.pop();setTick(x=>x+1)}}>ANNULLA</button>
             </div>
             <button style={{...BT,position:"absolute",right:9,top:270,width:210,height:56,borderColor:AMB,color:AMB,fontSize:20}} onClick={()=>addShot("man")}>MARCA COLPO</button>
           </>}
-          {phase==="ready"&&<div style={{position:"absolute",left:16,top:196,display:"flex",gap:6}}>
-              <button style={{...BT,width:64,height:56,fontSize:12}} onClick={zero}>AZZERA</button>
-              <button style={{...BT,width:64,height:56,fontSize:12}} onClick={()=>setSign(x=>-x)}>± CANT</button></div>}
           {(phase==="ready"||phase==="rec")&&<>
             <div style={{position:"absolute",left:16,bottom:0,display:"flex",gap:14,alignItems:"flex-end"}}>
               <OpSlider value={ui.op} onChange={v=>setUiS({op:v})}/>

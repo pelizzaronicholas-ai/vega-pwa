@@ -937,6 +937,7 @@ export default function App(){
   const retRef = useRef(retTargets); retRef.current = retTargets
   const mainTabRef = useRef(mainTab); mainTabRef.current = mainTab
   const imuRef = useRef(null)
+  const sessImuRef = useRef(null)   // Modalità Sessione: riceve i messaggi imu del visore (non li consuma)
   const autoRef = useRef({samples:[],shots:[]})   // cattura avviata dal visore
   const noteRef = useRef("")
   // stage esclusi dalla range card del visore
@@ -953,6 +954,7 @@ export default function App(){
         onMessage:m=>{
           if(m.t==="st")setVisorBat(m.bat)
           if(m.t==="imu"){
+            sessImuRef.current?.(m)
             if(imuRef.current){ imuRef.current(m); return }      // cattura avviata dall'app
             autoRef.current=autoRecord(autoRef.current,m)
             if(m.shot!=null)setTimeout(()=>{                     // 1 s dopo lo sparo: sessione salvata
@@ -1270,7 +1272,7 @@ export default function App(){
   const solveNow = d=>physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))
   // Modalità Sessione: valori in sola lettura per i riferimenti sul video (calcolati solo quando la scheda è aperta)
   const sessSol = FEATURES.session&&mainTab==="session" ? solveNow(dist) : null
-  const sessionInfo = FEATURES.session ? {profile:activeProfile?.name||ammoKey, dist, unit, dropMoa:sessSol?.dropMoa, windMoa:sessSol?.windMoa, wind:wx.wind, timerSecs, timerRunning} : null
+  const sessionInfo = FEATURES.session ? {profile:activeProfile?.name||ammoKey, dist, unit, dropMoa:sessSol?.dropMoa, windMoa:sessSol?.windMoa, wind:wx.wind, timerSecs, timerRunning, visorOn, visorSend:m=>visorRef.current?.send(m), visorConnect:toggleVisor, imuHook:sessImuRef} : null
   const myStages = stages.filter(s=>s.id>5)
   const cardMsg = JSON.stringify(buildCard(myStages.filter(s=>!cardOff.includes(s.id)),solveNow,unit))
   useEffect(()=>{if(visorOn)visorRef.current?.send(JSON.parse(cardMsg))},[visorOn,cardMsg])
