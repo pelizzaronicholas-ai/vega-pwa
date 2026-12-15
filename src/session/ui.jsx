@@ -19,7 +19,7 @@ export function useFit(ref,W,H){
   const [s,setS]=useState({k:1,w:W,h:H})
   useEffect(()=>{
     const el=ref.current; if(!el)return
-    const fit=()=>{const w=el.clientWidth,h=el.clientHeight;if(w&&h)setS({k:Math.min(w/W,h/H),w,h})}
+    const fit=()=>{const w=el.clientWidth,h=el.clientHeight;if(w&&h)setS({k:Math.min(w/W,h/H,1),w,h})}
     fit(); const ro=new ResizeObserver(fit); ro.observe(el); return()=>ro.disconnect()
   },[ref,W,H])
   return s
