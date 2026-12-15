@@ -1268,6 +1268,9 @@ export default function App(){
   // Range card personalizzata: una schermata per ogni stage salvato dall'utente
   noteRef.current = activeProfile?.name||ammoKey
   const solveNow = d=>physSolve(d,ammoKey,scopeH,zeroM,wx,truingDF(activeProfile),bcModel,rifleOf(activeProfile))
+  // Modalità Sessione: valori in sola lettura per i riferimenti sul video (calcolati solo quando la scheda è aperta)
+  const sessSol = FEATURES.session&&mainTab==="session" ? solveNow(dist) : null
+  const sessionInfo = FEATURES.session ? {profile:activeProfile?.name||ammoKey, dist, unit, dropMoa:sessSol?.dropMoa, windMoa:sessSol?.windMoa, wind:wx.wind, timerSecs, timerRunning} : null
   const myStages = stages.filter(s=>s.id>5)
   const cardMsg = JSON.stringify(buildCard(myStages.filter(s=>!cardOff.includes(s.id)),solveNow,unit))
   useEffect(()=>{if(visorOn)visorRef.current?.send(JSON.parse(cardMsg))},[visorOn,cardMsg])
@@ -3573,7 +3576,7 @@ export default function App(){
         )
       })()}
 
-      {FEATURES.session&&mainTab==="session"&&<Suspense fallback={null}><SessionTab/></Suspense>}
+      {FEATURES.session&&mainTab==="session"&&<Suspense fallback={null}><SessionTab info={sessionInfo}/></Suspense>}
 
       {/* ═══ TAB SETUP ═══ */}
       {mainTab==="reticle"&&(
