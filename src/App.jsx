@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react"
 import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.js'
 import { parseValue, afterWake, quickCommand, parseDuration, normalize } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
@@ -8,7 +8,9 @@ import ReticleTab, { loadTraces, saveTraces } from "./ReticleTab.jsx"
 import { setTarget, autoRecord, makeTrace } from "./reticle.js"
 import { buildCard, findSameStage } from "./stageCard.js"
 import { loadShare, saveShare, setConsent, addProfiles, syncShare } from "./share.js"
-import { DATA_URL } from "./config.js"
+import { DATA_URL, FEATURES } from "./config.js"
+// Modalità Sessione: caricata solo se il flag è acceso (altrimenti il codice non entra nemmeno nel bundle avviato)
+const SessionTab = FEATURES.session ? lazy(()=>import("./session/SessionTab.jsx")) : null
 import { OTHER, RIFLES, BARRELS_IN, OPTICS } from "./gear.js"
 import { t, detectLang, setLang, getLang, speechLocale } from "./i18n.js"
 
@@ -3571,6 +3573,8 @@ export default function App(){
         )
       })()}
 
+      {FEATURES.session&&mainTab==="session"&&<Suspense fallback={null}><SessionTab/></Suspense>}
+
       {/* ═══ TAB SETUP ═══ */}
       {mainTab==="reticle"&&(
         <ReticleTab rows={retRows} unit={unit} targets={retTargets} setTargets={setRetTargets}
@@ -3923,6 +3927,7 @@ export default function App(){
         {tab:"reticle",icon:"⌖",label:t("RETICOLO")},
         {tab:"profiles",icon:"👤",label:t("PROFILI")},
         {tab:"setup",  icon:"⚙", label:"SETUP"},
+        ...(FEATURES.session?[{tab:"session",icon:"●",label:"SESSIONE"}]:[]),
       ].map(({tab,icon,label})=>(
         <button key={tab} className={`bnav-btn${mainTab===tab?" on":""}`}
           onClick={()=>{setMainTab(tab);setActivePanel(null)}}>
