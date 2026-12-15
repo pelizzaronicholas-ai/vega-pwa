@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 
 export const GRN="#c6d46a", RED="#ef4b3a", BLUE="#4aa3ff", YEL="#ffd23f", AMB="#ffb020", CYN="#8fb8c4"
 export const f=(n,d=1)=>n==null||isNaN(n)?"—":Number(n).toFixed(d).replace(".",",")
@@ -41,11 +41,33 @@ export function Trio({c,s,b,size=22}){
   const one=(k,v)=><div key={k} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,minWidth:70}}>{IC[k]}<div style={NUM(size)}>{v}</div></div>
   return <div style={{display:"flex",gap:6,...TS}}>{one("cant",c)}{one("stab",s)}{one("barrel",b)}</div>
 }
+// Slider a puntatore: la posizione si calcola da getBoundingClientRect (tiene conto della scala del palco),
+// quindi il pallino segue il dito senza offset. Area di tocco alta 48 px, capture del puntatore durante il trascinamento.
+export function Slider({value,min,max,step,onChange,width="100%"}){
+  const tr=useRef(null)
+  const pct=(value-min)/(max-min)
+  const setFrom=(cx)=>{
+    const r=tr.current.getBoundingClientRect(); if(!r.width)return
+    let p=Math.max(0,Math.min(1,(cx-r.left)/r.width))
+    let v=min+p*(max-min); v=Math.round(v/step)*step; v=Math.max(min,Math.min(max,+v.toFixed(4)))
+    if(v!==value)onChange(v)
+  }
+  return (
+    <div ref={tr} role="slider" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
+      onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setFrom(e.clientX)}}
+      onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setFrom(e.clientX)}}
+      style={{position:"relative",width,height:40,touchAction:"none",cursor:"pointer",userSelect:"none",WebkitUserSelect:"none"}}>
+      <div style={{position:"absolute",left:0,right:0,top:17,height:6,borderRadius:3,background:"rgba(255,255,255,.28)"}}/>
+      <div style={{position:"absolute",left:0,top:17,height:6,borderRadius:3,width:`${pct*100}%`,background:BLUE}}/>
+      <div style={{position:"absolute",left:`${pct*100}%`,top:7,width:26,height:26,marginLeft:-13,borderRadius:"50%",background:"#fff",border:`2px solid ${BLUE}`,boxSizing:"border-box",boxShadow:"0 1px 4px rgba(0,0,0,.6)"}}/>
+    </div>
+  )
+}
 export function OpSlider({value,onChange,label="Trasparenza",width=130}){
   return (
-    <label style={{display:"block",width,...TS}}>
+    <div style={{width,...TS}}>
       <span style={{...LB,fontSize:11}}>{label} {Math.round(value*100)}%</span>
-      <input type="range" min="0.15" max="1" step="0.05" value={value} onChange={e=>onChange(+e.target.value)} style={{width:"100%",height:34,display:"block",margin:0}}/>
-    </label>
+      <Slider value={value} min={0.15} max={1} step={0.05} onChange={onChange}/>
+    </div>
   )
 }

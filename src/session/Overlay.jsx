@@ -12,4 +12,8 @@ export default function Overlay({children}){
   },[])
   return createPortal(<div data-sess="1" style={{position:"fixed",left:0,top:0,width:"100vw",height:"100vh",zIndex:2147483000,background:"#000",overflow:"hidden",touchAction:"manipulation"}}>{children}</div>,document.body)
 }
-export const SAFE={position:"absolute",left:"env(safe-area-inset-left,0px)",right:"env(safe-area-inset-right,0px)",top:"env(safe-area-inset-top,0px)",bottom:"env(safe-area-inset-bottom,0px)"}
+// Margini simmetrici e prudenti: almeno 44 px ai lati (notch / angoli / bordo curvo), 12 px sopra e sotto,
+// oppure la safe area reale se più grande. Non dipende dal fatto che viewport-fit=cover venga applicato.
+const SX="max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px),44px)"
+const SY="max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px),12px)"
+export const SAFE={position:"absolute",left:SX,right:SX,top:SY,bottom:SY}

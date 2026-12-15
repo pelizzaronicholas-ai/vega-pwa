@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react"
 import { putClip, pickMime, spaceInfo } from "./store.js"
 import { askSensors, startMotion, traceOf } from "./motion.js"
 import Overlay, { SAFE } from "./Overlay.jsx"
-import { GRN, RED, BLUE, YEL, AMB, CYN, f, sg, elev, wind, clock, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider } from "./ui.jsx"
+import { GRN, RED, BLUE, YEL, AMB, CYN, f, sg, elev, wind, clock, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider, Slider } from "./ui.jsx"
 
 const W=844, H=390
 const MOUNTS=[["rigido","SUL FUCILE"],["treppiede","TREPPIEDE"],["mano","A MANO"]]
@@ -203,7 +203,7 @@ export default function Capture({info,onClose}){
             <div style={{position:"absolute",left:322,top:303,width:200,textAlign:"center"}}><div style={NUM(26)}>Shots: {shots.length}</div>
               <div style={{display:"flex",justifyContent:"center",gap:16,marginTop:4}}><div><div style={LB}>Best Delta</div><div style={NUM(17)}>{best==null?"—":secs(best)}</div></div><div><div style={LB}>First shot</div><div style={NUM(17)}>{first==null?"—":secs(first)}</div></div></div></div>
             {/* VEGA */}
-            <div style={{position:"absolute",left:16,top:260,width:250}}>
+            <div style={{position:"absolute",left:16,top:254,width:250}}>
               <div style={{font:"700 15px 'Barlow Condensed',sans-serif",letterSpacing:".12em",color:GRN}}>{(I.profile||"—").toUpperCase()} · {I.dist} m</div>
               <div style={{display:"flex",gap:16,marginTop:4}}>
                 <div><div style={{...LB,color:GRN}}>ALZO {I.unit}</div><div style={NUM(24,GRN)}>{elev(I.dropMoa,I.unit)}</div></div>
@@ -224,11 +224,11 @@ export default function Capture({info,onClose}){
               <button style={{...BT,width:64,height:56,fontSize:12}} onClick={zero}>AZZERA</button>
               <button style={{...BT,width:64,height:56,fontSize:12}} onClick={()=>setSign(x=>-x)}>± CANT</button></div>}
           {(phase==="ready"||phase==="rec")&&<>
-            <div style={{position:"absolute",left:16,top:326,display:"flex",gap:14,alignItems:"flex-end"}}>
+            <div style={{position:"absolute",left:16,bottom:0,display:"flex",gap:14,alignItems:"flex-end"}}>
               <OpSlider value={ui.op} onChange={v=>setUiS({op:v})}/>
               <div style={{width:130,...TS}}><span style={{...LB,fontSize:11}}>Soglia colpo {f(ui.thr,2)}</span>
                 <div style={{height:6,background:"rgba(255,255,255,.2)",position:"relative",margin:"3px 0"}}><div style={{height:6,width:`${Math.min(100,level*100)}%`,background:level>ui.thr?AMB:GRN}}/><div style={{position:"absolute",left:`${ui.thr*100}%`,top:-3,width:2,height:12,background:RED}}/></div>
-                <input type="range" min="0.1" max="0.95" step="0.05" value={ui.thr} onChange={e=>setUiS({thr:+e.target.value})} style={{width:"100%",height:28,display:"block",margin:0}}/></div>
+                <Slider value={ui.thr} min={0.1} max={0.95} step={0.05} onChange={v=>setUiS({thr:v})}/></div>
             </div>
             <div style={{position:"absolute",right:210,top:338,...NUM(22),...TS}}>{clock(elapsed)}</div>
             <button aria-label={phase==="rec"?"Stop":"Rec"} onClick={phase==="rec"?stop:start} style={{position:"absolute",right:140,top:326,width:52,height:52,borderRadius:"50%",background:RED,border:"3px solid #fff",boxSizing:"border-box",padding:0,cursor:"pointer",opacity:phase==="rec"?1:.85}}/>
