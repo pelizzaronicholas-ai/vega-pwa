@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { putClip, pickMime, spaceInfo } from "./store.js"
 import { askSensors, startMotion, traceOf } from "./motion.js"
+import Overlay, { SAFE } from "./Overlay.jsx"
 import { GRN, RED, BLUE, YEL, AMB, CYN, f, sg, elev, wind, clock, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider } from "./ui.jsx"
 
 const W=844, H=390
@@ -158,9 +159,10 @@ export default function Capture({info,onClose}){
   const I=infoRef.current
 
   return (
-    <div ref={box} style={{position:"fixed",inset:0,zIndex:50,background:"#000",overflow:"hidden",fontFamily:"'Share Tech Mono',monospace",color:"#fff"}}>
+    <Overlay><div style={{position:"absolute",inset:0,fontFamily:"'Share Tech Mono',monospace",color:"#fff"}}>
       <video ref={vid} playsInline muted autoPlay style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",background:"#000"}}/>
       {flash&&<div style={{position:"absolute",inset:0,border:`6px solid ${AMB}`,pointerEvents:"none"}}/>}
+      <div ref={box} style={SAFE}>
 
       {phase==="idle"&&(
         <div style={{position:"absolute",inset:0,background:"rgba(10,12,8,.92)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12,padding:16,textAlign:"center"}}>
@@ -237,6 +239,7 @@ export default function Capture({info,onClose}){
           {msg&&phase!=="idle"&&<div style={{position:"absolute",left:16,right:16,top:150,color:AMB,fontSize:13,...TS}}>{msg}</div>}
         </div>
       )}
-    </div>
+      </div>
+    </div></Overlay>
   )
 }

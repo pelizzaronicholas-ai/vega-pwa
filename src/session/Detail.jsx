@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { getMeta, getBlob, putMeta, delClip } from "./store.js"
+import Overlay, { SAFE } from "./Overlay.jsx"
 import { GRN, RED, BLUE, CYN, f, sg, elev, wind, secs, loadUi, saveUi, useFit, stageStyle, TS, LB, NUM, BT, Trio, OpSlider } from "./ui.jsx"
 
 const RATES=[0.5,1,0.25]
@@ -73,11 +74,12 @@ export default function Detail({id,onBack}){
   const cantShown=S?S.c:null
 
   return (
-    <div ref={box} style={{position:"fixed",inset:0,zIndex:50,background:"#12150d",overflow:"hidden"}}>
+    <Overlay><div style={{position:"absolute",inset:0,background:"#12150d"}}>
+        <video ref={vid} src={url} playsInline preload="metadata" onLoadedMetadata={onMeta} onTimeUpdate={onTime} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} style={{position:"absolute",left:0,top:0,width:"100%",height:`calc(env(safe-area-inset-top,0px) + ${((fit.h-844*fit.k)/2+230*fit.k).toFixed(1)}px)`,objectFit:"cover",background:"#000"}}/>
+<div ref={box} style={SAFE}>
     {fit.w>fit.h&&<div style={{position:"absolute",inset:0,zIndex:5,background:"rgba(10,12,8,.9)",display:"flex",alignItems:"center",justifyContent:"center",color:GRN,font:"400 22px 'Saira Stencil One',sans-serif",textAlign:"center",padding:24}}>Ruota il telefono in verticale<button style={{...BT,position:"absolute",left:16,top:16,width:56,height:48,fontSize:22}} onClick={onBack}>‹</button></div>}
-    <div style={{...stageStyle(fit,390,844),color:"#fff",fontFamily:"'Share Tech Mono',monospace",background:"#12150d"}}>
-      <div style={{position:"relative",height:230,background:"#000"}}>
-        <video ref={vid} src={url} playsInline preload="metadata" onLoadedMetadata={onMeta} onTimeUpdate={onTime} onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onClick={toggle} style={{width:"100%",height:"100%",objectFit:"contain",display:"block"}}/>
+    <div style={{...stageStyle(fit,390,844),color:"#fff",fontFamily:"'Share Tech Mono',monospace"}}>
+      <div onClick={toggle} style={{position:"relative",height:230}}>
         <div style={{opacity:o,pointerEvents:"none"}}>
           <div style={{position:"absolute",right:14,top:44,textAlign:"right",...TS}}><div style={LB}>Horiz. level</div><div style={NUM(24)}>{live&&live.c!=null?f(live.c)+"°":"n.d."}</div></div>
           <div style={{position:"absolute",left:12,bottom:10,...TS}}><div style={{font:"700 13px 'Barlow Condensed',sans-serif",letterSpacing:".1em",color:GRN}}>{(meta.profile||"—").toUpperCase()} · {live?live.d:"—"} m</div>
@@ -118,6 +120,6 @@ export default function Detail({id,onBack}){
       <button style={{...BT,position:"absolute",right:16,top:718,width:172,height:72,fontSize:22}} onClick={()=>goShot(sel+1)} disabled={!shots.length||sel>=shots.length-1}>NEXT ›</button>
       {shots.length>0&&<button style={{...BT,position:"absolute",left:16,top:680,width:358,height:36,fontSize:14,borderColor:"#38412a",color:"#9aa07a"}} onClick={()=>goShot(sel)}>RIVEDI IL COLPO (2 s PRIMA)</button>}
     </div>
-    </div>
+    </div></div></Overlay>
   )
 }
