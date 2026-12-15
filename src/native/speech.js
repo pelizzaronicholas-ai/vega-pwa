@@ -1,7 +1,7 @@
 // Interfaccia Web Speech sopra il riconoscimento vocale di iOS.
 // iOS non chiude la frase da solo: dopo SILENCE_MS senza parole nuove la consideriamo finita.
 export const SILENCE_MS = 900
-const HINTS = ["Vega","via","vai","stop","alzo","deriva","timer","stage","colpo","distanza","vento"]
+const HINTS = ["Vega","via","vai","stop","alzo","deriva","timer","stage","colpo","distanza","vento","go","next","dope","wind","repeat","distance","target","shot"]
 
 export function createSpeechRecognition(plugin){
   // L'app ricrea il riconoscitore spesso: il nuovo aspetta che iOS abbia chiuso il vecchio

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react"
 import { LETTERS, setTarget, holdPoint, traceStats, applyImu, makeTrace } from "./reticle.js"
 import { parseDistances } from "./stageCard.js"
+import { t, speechLocale } from "./i18n.js"
 
 const KEY_TRACES = "vega_traces_v1"
 const mono = "'Share Tech Mono',monospace"
@@ -53,7 +54,7 @@ function Holds({ rows, unit, selected, onSelect }){
   const { full, step } = scaleFor(160/k/1.12)
   const kk = 160/full
   return(
-    <Reticle label="Reticolo con i punti di hold dei bersagli" h={h}>
+    <Reticle label={t("Reticolo con i punti di hold dei bersagli")} h={h}>
       <Grid full={full} step={step} unit={unit} cy={cy} h={h}/>
       {pts.map((p,i)=>{
         const cx=170+p.x*kk, py=cy+p.y*kk, sel=p.id===selected, right=i%2===0
@@ -89,7 +90,7 @@ function TraceView({ session }){
   const st = traceStats(s, shot)
   return(
     <>
-      <Reticle label="Traccia del movimento della volata">
+      <Reticle label={t("Traccia del movimento della volata")}>
         <Grid full={full} step={step} unit="MRAD"/>
         <polyline points={line(before.slice(-500))} fill="none" stroke={C.olive} strokeWidth="1.2" opacity=".45"/>
         <polyline points={line(before.filter(p=>p[0]>=last-1000))} fill="none" stroke={C.cyn} strokeWidth="1.8"/>
@@ -98,7 +99,7 @@ function TraceView({ session }){
         {shot==null&&head&&<circle cx={170+head[1]*k} cy={170-head[2]*k} r="6" fill={C.cyn}/>}
       </Reticle>
       <div style={{display:"flex",gap:8}}>
-        {[["OSCILLAZIONE",fmt(st.wobble),"mrad"],["ALLO SPARO",fmt(st.atShot),"mrad"],["TEMPO MIRA",fmt(st.seconds),"s"],["CANT",fmt(head?.[3]),"°"]].map(([l,v,u])=>(
+        {[[t("OSCILLAZIONE"),fmt(st.wobble),"mrad"],[t("ALLO SPARO"),fmt(st.atShot),"mrad"],[t("TEMPO MIRA"),fmt(st.seconds),"s"],["CANT",fmt(head?.[3]),"°"]].map(([l,v,u])=>(
           <div key={l} style={{flex:1,border:"1px solid #38412a",padding:"6px 6px",minWidth:0}}>
             <div style={{fontSize:9,color:C.dim}}>{l}</div>
             <div style={{fontSize:18,color:C.sand}}>{v}<span style={{fontSize:10,color:C.dim}}> {u}</span></div>
@@ -128,16 +129,16 @@ function Trace({ imuRef, send, visorOn, note }){
   useEffect(()=>()=>{ if(imuRef.current) send({t:"rec",on:0}); stopSources() },[])
 
   const feed = m => {
-    if(m.err){ setStatus("Il visore non ha il sensore di movimento (IMU)"); setMode(null); imuRef.current=null; return }
-    if(m.cal!=null){ setStatus(m.cal?"Sensore pronto: mira e spara":"Tieni il fucile fermo..."); return }
+    if(m.err){ setStatus(t("Il visore non ha il sensore di movimento (IMU)")); setMode(null); imuRef.current=null; return }
+    if(m.cal!=null){ setStatus(m.cal?t("Sensore pronto: mira e spara"):t("Tieni il fucile fermo...")); return }
     sessionRef.current = applyImu(sessionRef.current, m); setSession(sessionRef.current)
   }
   const start = () => {
     stopSources(); sessionRef.current=emptySession(); setSession(sessionRef.current)
-    imuRef.current=feed; setMode("rec"); setStatus("Attendo il visore..."); send({t:"rec",on:1})
+    imuRef.current=feed; setMode("rec"); setStatus(t("Attendo il visore...")); send({t:"rec",on:1})
   }
   const demo = () => {
-    stopSources(); sessionRef.current=emptySession(); setMode("demo"); setStatus("DEMO: movimento simulato, non viene salvato")
+    stopSources(); sessionRef.current=emptySession(); setMode("demo"); setStatus(t("DEMO: movimento simulato, non viene salvato"))
     let ms=0, x=250, y=-180, vx=0, vy=0
     demoRef.current=setInterval(()=>{
       const batch=[]
@@ -155,12 +156,12 @@ function Trace({ imuRef, send, visorOn, note }){
       send({t:"rec",on:0})
       const s=sessionRef.current
       if(s.samples.length>1){
-        const list=[makeTrace(s,note),...loadTraces()].slice(0,20); saveTraces(list); setSaved(list); setStatus("Sessione salvata sul telefono")
-      }else setStatus("Nessun dato ricevuto dal visore")
+        const list=[makeTrace(s,note),...loadTraces()].slice(0,20); saveTraces(list); setSaved(list); setStatus(t("Sessione salvata sul telefono"))
+      }else setStatus(t("Nessun dato ricevuto dal visore"))
     }
     stopSources(); setMode(null)
   }
-  const open = item => { stopSources(); setMode(null); sessionRef.current=item; setSession(item); setStatus("Sessione "+new Date(item.date).toLocaleString("it-IT")) }
+  const open = item => { stopSources(); setMode(null); sessionRef.current=item; setSession(item); setStatus(t("Sessione ")+new Date(item.date).toLocaleString(speechLocale())) }
   const remove = id => { const list=loadTraces().filter(x=>x.id!==id); saveTraces(list); setSaved(list) }
 
   return(
@@ -169,19 +170,19 @@ function Trace({ imuRef, send, visorOn, note }){
       {status&&<div style={{fontSize:12,color:C.amb}}>{status}</div>}
       <div style={{display:"flex",gap:8}}>
         {mode
-          ? <button style={{...on,flex:1,height:56}} onClick={stop}>■ FERMA</button>
-          : <button style={{...on,flex:1,height:56,opacity:visorOn?1:.4}} disabled={!visorOn} onClick={start}>● AVVIA CATTURA</button>}
+          ? <button style={{...on,flex:1,height:56}} onClick={stop}>{t("■ FERMA")}</button>
+          : <button style={{...on,flex:1,height:56,opacity:visorOn?1:.4}} disabled={!visorOn} onClick={start}>{t("● AVVIA CATTURA")}</button>}
         {!mode&&<button style={{...btn,height:56}} onClick={demo}>DEMO</button>}
       </div>
-      {!visorOn&&<div style={{fontSize:12,color:C.dim}}>Per la cattura collega un visore con sensore di movimento.</div>}
-      <div style={{fontSize:11,color:C.dim,letterSpacing:".1em",marginTop:6}}>SESSIONI SALVATE SUL TELEFONO</div>
-      {!saved.length&&<div style={{fontSize:12,color:C.dim}}>Nessuna</div>}
+      {!visorOn&&<div style={{fontSize:12,color:C.dim}}>{t("Per la cattura collega un visore con sensore di movimento.")}</div>}
+      <div style={{fontSize:11,color:C.dim,letterSpacing:".1em",marginTop:6}}>{t("SESSIONI SALVATE SUL TELEFONO")}</div>
+      {!saved.length&&<div style={{fontSize:12,color:C.dim}}>{t("Nessuna")}</div>}
       {saved.map(x=>(
         <div key={x.id} style={{display:"flex",gap:8,alignItems:"center"}}>
           <button style={{...btn,flex:1,textAlign:"left",fontSize:12}} onClick={()=>open(x)}>
-            {new Date(x.date).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · {x.note} · {x.shots.length} colpi
+            {new Date(x.date).toLocaleString(speechLocale(),{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · {x.note} · {x.shots.length} {t("colpi")}
           </button>
-          <button style={btn} aria-label="Elimina sessione" onClick={()=>remove(x.id)}>×</button>
+          <button style={btn} aria-label={t("Elimina sessione")} onClick={()=>remove(x.id)}>×</button>
         </div>
       ))}
     </>
@@ -201,29 +202,29 @@ function StageCards({ cards, unit, windText, onToggle, onAdd, onDelete }){
   }
   return(
     <>
-      <div style={{fontSize:11,color:C.dim}}>Ogni stage salvato diventa una schermata sul visore. {windText}</div>
+      <div style={{fontSize:11,color:C.dim}}>{t("Ogni stage salvato diventa una schermata sul visore.")} {windText}</div>
       <form onSubmit={add} style={{display:"flex",flexDirection:"column",gap:8}}>
-        <input value={name} onChange={e=>setName(e.target.value)} placeholder="nome stage (facoltativo)" aria-label="Nome stage" style={field}/>
+        <input value={name} onChange={e=>setName(e.target.value)} placeholder={t("nome stage (facoltativo)")} aria-label={t("Nome stage")} style={field}/>
         <div style={{display:"flex",gap:8}}>
-          <input value={text} onChange={e=>setText(e.target.value)} placeholder="distanze: 75 100 125" aria-label="Distanze dello stage" style={{...field,flex:1}}/>
+          <input value={text} onChange={e=>setText(e.target.value)} placeholder={t("distanze: 75 100 125")} aria-label={t("Distanze dello stage")} style={{...field,flex:1}}/>
           <button type="submit" style={on}>+ STAGE</button>
         </div>
       </form>
-      {!cards.length&&<div style={{fontSize:12,color:C.dim}}>Nessuno stage tuo: scrivi le distanze qui sopra o salva uno stage nell'editor.</div>}
+      {!cards.length&&<div style={{fontSize:12,color:C.dim}}>{t("Nessuno stage tuo: scrivi le distanze qui sopra o salva uno stage nell'editor.")}</div>}
       {cards.map(s=>(
         <div key={s.id} style={{border:"1px solid #38412a",padding:8}}>
           <div style={{display:"flex",gap:8,alignItems:"center",justifyContent:"space-between"}}>
             <div style={{flex:1,minWidth:0}}>
               <b style={{color:C.sand,fontSize:13}}>{s.name}</b>
-              <div style={{fontSize:11,color:s.on?C.olive:C.amb}}>{s.on?"✓ sul visore":"tolto dal visore"}</div>
+              <div style={{fontSize:11,color:s.on?C.olive:C.amb}}>{s.on?t("✓ sul visore"):t("tolto dal visore")}</div>
             </div>
-            <button style={{...btn,borderColor:C.red,color:C.red}} aria-label={`Elimina ${s.name}`} onClick={()=>onDelete(s.id)}>×</button>
-            <button style={s.on?btn:on} onClick={()=>onToggle(s.id)}>{s.on?"TOGLI":"RIPRENDI"}</button>
+            <button style={{...btn,borderColor:C.red,color:C.red}} aria-label={t("Elimina {0}", s.name)} onClick={()=>onDelete(s.id)}>×</button>
+            <button style={s.on?btn:on} onClick={()=>onToggle(s.id)}>{s.on?t("TOGLI"):t("RIPRENDI")}</button>
           </div>
           {s.rows.map((r,i)=>(
             <div key={i} style={{display:"flex",justifyContent:"space-between",fontSize:13,color:C.sand,padding:"2px 0",opacity:s.on?1:.45}}>
               <span>{r.label} · {r.dist} m</span>
-              <span>{r.sol ? `${r.e<0?"GIÙ":"SU"} ${Math.abs(r.e).toFixed(2)} · ${r.w>0?"DX":r.w<0?"SX":""} ${Math.abs(r.w).toFixed(2)} ${u}` : "--"}</span>
+              <span>{r.sol ? `${r.e<0?t("GIÙ"):t("SU")} ${Math.abs(r.e).toFixed(2)} · ${r.w>0?t("DX"):r.w<0?t("SX"):""} ${Math.abs(r.w).toFixed(2)} ${u}` : "--"}</span>
             </div>
           ))}
         </div>
@@ -247,33 +248,33 @@ export default function ReticleTab({ rows, unit, windText, targets, setTargets, 
     <div style={{display:"flex",flexDirection:"column",gap:10,fontFamily:mono}}>
       <div style={{display:"flex",gap:8}}>
         <button style={{...(view==="hold"?on:btn),flex:1}} onClick={()=>setView("hold")}>HOLD</button>
-        <button style={{...(view==="trace"?on:btn),flex:1}} onClick={()=>setView("trace")}>TRACCIA</button>
-        <button style={{...(view==="card"?on:btn),flex:1}} onClick={()=>setView("card")}>CARD STAGE</button>
+        <button style={{...(view==="trace"?on:btn),flex:1}} onClick={()=>setView("trace")}>{t("TRACCIA")}</button>
+        <button style={{...(view==="card"?on:btn),flex:1}} onClick={()=>setView("card")}>{t("CARD STAGE")}</button>
       </div>
       {view==="trace"&&<Trace imuRef={imuRef} send={send} visorOn={visorOn} note={note}/>}
       {view==="card"&&<StageCards cards={cards} unit={unit} windText={windText} onToggle={onToggleCard} onAdd={onAddStage} onDelete={onDeleteStage}/>}
       {view==="hold"&&(
         <>
           <Holds rows={rows} unit={unit} selected={selected} onSelect={onSelect}/>
-          <div style={{fontSize:11,color:C.dim}}>Metti il bersaglio sul punto con la sua lettera. {windText}</div>
+          <div style={{fontSize:11,color:C.dim}}>{t("Metti il bersaglio sul punto con la sua lettera.")} {windText}</div>
           <form onSubmit={add} style={{display:"flex",gap:8}}>
-            <input inputMode="numeric" value={input} onChange={e=>setInput(e.target.value)} placeholder="distanza m" aria-label="Distanza nuovo bersaglio"
+            <input inputMode="numeric" value={input} onChange={e=>setInput(e.target.value)} placeholder={t("distanza m")} aria-label={t("Distanza nuovo bersaglio")}
               style={{flex:1,minWidth:0,height:44,border:"1px solid #4a5535",background:"transparent",color:C.sand,padding:"0 10px",fontFamily:mono,fontSize:16,outline:0}}/>
-            <button type="submit" style={on}>+ BERSAGLIO</button>
+            <button type="submit" style={on}>{t("+ BERSAGLIO")}</button>
           </form>
-          <div style={{fontSize:11,color:C.dim}}>A voce: «bersaglio 75», «bersaglio B 120», «cancella bersagli»</div>
+          <div style={{fontSize:11,color:C.dim}}>{t("A voce: «bersaglio 75», «bersaglio B 120», «cancella bersagli»")}</div>
           {rows.map(r=>(
             <div key={r.id} style={{display:"flex",gap:8,alignItems:"center"}}>
               <button onClick={()=>onSelect(r)} style={{...btn,flex:1,display:"flex",justifyContent:"space-between",alignItems:"center",borderColor:r.id===selected?C.amb:"#4a5535"}}>
                 <b style={{color:r.id===selected?C.amb:C.sand}}>{r.id} · {r.dist} m</b>
-                <span style={{fontSize:13}}>{r.sol ? `${r.e<0?"GIÙ":"SU"} ${Math.abs(r.e).toFixed(2)} · ${r.w>0?"DX":r.w<0?"SX":""} ${Math.abs(r.w).toFixed(2)} ${u}` : "--"}</span>
+                <span style={{fontSize:13}}>{r.sol ? `${r.e<0?t("GIÙ"):t("SU")} ${Math.abs(r.e).toFixed(2)} · ${r.w>0?t("DX"):r.w<0?t("SX"):""} ${Math.abs(r.w).toFixed(2)} ${u}` : "--"}</span>
               </button>
-              <button style={btn} aria-label={`Togli bersaglio ${r.id}`} onClick={()=>setTargets(targets.filter(t=>t.id!==r.id))}>×</button>
+              <button style={btn} aria-label={t("Togli bersaglio {0}", r.id)} onClick={()=>setTargets(targets.filter(t=>t.id!==r.id))}>×</button>
             </div>
           ))}
           <div style={{display:"flex",gap:8}}>
-            {stage&&<button style={{...btn,flex:1}} onClick={fromStage}>CARICA DA STAGE</button>}
-            {targets.length>0&&<button style={{...btn,flex:1}} onClick={()=>setTargets([])}>SVUOTA</button>}
+            {stage&&<button style={{...btn,flex:1}} onClick={fromStage}>{t("CARICA DA STAGE")}</button>}
+            {targets.length>0&&<button style={{...btn,flex:1}} onClick={()=>setTargets([])}>{t("SVUOTA")}</button>}
           </div>
         </>
       )}

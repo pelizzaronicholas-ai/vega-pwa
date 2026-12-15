@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import { connectVisor, visorValue, visorStage, visorRows } from './visorDevice.js'
-import { parseValue, afterWake, quickCommand, parseDuration } from './voiceParse.js'
+import { parseValue, afterWake, quickCommand, parseDuration, normalize } from './voiceParse.js'
 import { AMMO_CATALOG, FLAT, millerSg, physSolve, rifleOf, truingDF } from './solver.js'
 import { weatherUrl, parseWeather } from "./weather.js"
 import ShareSection from "./ShareSection.jsx"
@@ -10,6 +10,7 @@ import { buildCard, findSameStage } from "./stageCard.js"
 import { loadShare, saveShare, setConsent, addProfiles, syncShare } from "./share.js"
 import { DATA_URL } from "./config.js"
 import { OTHER, RIFLES, BARRELS_IN, OPTICS } from "./gear.js"
+import { t, detectLang, setLang, getLang, speechLocale } from "./i18n.js"
 
 // ═══════════════════════════════════════════════════════════════
 // PALETTE & COSTANTI
@@ -113,8 +114,8 @@ function GearSelect({ label, options, value, onChange, style }){
         {options.map(o=><option key={o} value={o}>{o}</option>)}
         <option value={OTHER}>{OTHER}</option>
       </select>
-      {free&&<input aria-label={label+" (altro)"} style={{...style,marginTop:6}} maxLength={60}
-        placeholder="scrivi il modello" value={value||""} onChange={e=>onChange(e.target.value)}/>}
+      {free&&<input aria-label={label+t(" (altro)")} style={{...style,marginTop:6}} maxLength={60}
+        placeholder={t("scrivi il modello")} value={value||""} onChange={e=>onChange(e.target.value)}/>}
     </>
   )
 }
@@ -124,8 +125,8 @@ function parseStageText(txt){
   const dists=[...txt.matchAll(/(\d{2,4})\s*m(?:etri|t)?\b/gi)].map(m=>+m[1]).filter(d=>d>=25&&d<=2500)
   const fall=dists.length?dists:[...txt.matchAll(/\b(\d{2,4})\b/g)].map(m=>+m[1]).filter(d=>d>=50&&d<=1500)
   const pm=txt.match(/TEMPO[:\s]*(\d+)/i)||txt.match(/(\d+)\s*(?:secondi|sec\b)/i)
-  return{id:Date.now(),name:"Stage",desc:`${[...new Set(fall)].length} bersagli`,par:pm?+pm[1]:90,
-    targets:[...new Set(fall)].map((d,i)=>({id:i+1,dist:d,shots:1,pos:"Prono",step:`Bersaglio a ${d}m`}))}
+  return{id:Date.now(),name:"Stage",desc:t("{0} bersagli", [...new Set(fall)].length),par:pm?+pm[1]:90,
+    targets:[...new Set(fall)].map((d,i)=>({id:i+1,dist:d,shots:1,pos:"Prono",step:t("Bersaglio a {0}m", d)}))}
 }
 
 // Parser PRS: estrae lettera→distanza e costruisce passi per posizione
@@ -188,7 +189,7 @@ function parsePRSChunk(chunk, stageNum, baseId){
       const stepClean=instr.replace(/[,;]?\s*da\s+ripetere?\s+\d+\s*volt[ae]?/i,"").trim()
       for(let r=1;r<=rip;r++){
         const repLabel=rip>1?` (${r}/${rip})`:""
-        targets.push({id:targets.length+1,pos:`Posizione ${m[1]}${repLabel}`,berLabel:berL,dist,shots,step:stepClean})
+        targets.push({id:targets.length+1,pos:t("Posizione {0}{1}", m[1], repLabel),berLabel:berL,dist,shots,step:stepClean})
       }
     }
   }
@@ -208,20 +209,20 @@ function parsePRSChunk(chunk, stageNum, baseId){
         for(const m of hitsA){
           const shots=+m[1], berL=m[2].toUpperCase()
           const dist=distMap[berL]; if(!dist)continue
-          targets.push({id:targets.length+1,pos:`Posizione ${p}`,berLabel:berL,dist,shots,step:(instrText||searchIn).slice(0,120)})
+          targets.push({id:targets.length+1,pos:t("Posizione {0}", p),berLabel:berL,dist,shots,step:(instrText||searchIn).slice(0,120)})
         }
     } else if(hitsB.length>0){
       for(let p=1;p<=Math.max(nPos,1);p++)
         for(const m of hitsB){
           const berL=m[1].toUpperCase(), shots=+m[2]
           const dist=distMap[berL]; if(!dist)continue
-          targets.push({id:targets.length+1,pos:`Posizione ${p}`,berLabel:berL,dist,shots,step:(instrText||searchIn).slice(0,120)})
+          targets.push({id:targets.length+1,pos:t("Posizione {0}", p),berLabel:berL,dist,shots,step:(instrText||searchIn).slice(0,120)})
         }
     } else if(Object.keys(distMap).length>0){
       // Fallback: nPos posizioni × ogni bersaglio in distMap
       for(let p=1;p<=Math.max(nPos,1);p++)
         for(const[berL,dist] of Object.entries(distMap))
-          targets.push({id:targets.length+1,pos:`Posizione ${p}`,berLabel:berL,dist,shots:shotsPerPos,step:instrText||`Bersaglio ${berL} a ${dist}m`})
+          targets.push({id:targets.length+1,pos:t("Posizione {0}", p),berLabel:berL,dist,shots:shotsPerPos,step:instrText||t("Bersaglio {0} a {1}m", berL, dist)})
     }
   }
   // Metodo 3: distMap pura — ultimo fallback
@@ -229,14 +230,14 @@ function parsePRSChunk(chunk, stageNum, baseId){
     const shotsEach=nPos>0&&colpiTot>0?Math.round(colpiTot/nPos):colpiTot||1
     for(let p=1;p<=Math.max(nPos,1);p++)
       Object.entries(distMap).forEach(([l,d])=>
-        targets.push({id:targets.length+1,pos:`Posizione ${p}`,berLabel:l,dist:d,shots:shotsEach,step:instrText||`Bersaglio ${l} a ${d}m`}))
+        targets.push({id:targets.length+1,pos:t("Posizione {0}", p),berLabel:l,dist:d,shots:shotsEach,step:instrText||t("Bersaglio {0} a {1}m", l, d)}))
   }
   if(!targets.length) return null
   const effNPos=targets.length/Math.max(Object.keys(distMap).length||1,1)
   return{
     id:baseId+stageNum, stageNum,
     name:`Stage ${stageNum} — ${name}`,
-    desc:`${colpiTot||targets.reduce((s,t)=>s+t.shots,0)} colpi · ${Math.round(effNPos)||nPos} posizioni`,
+    desc:t("{0} colpi · {1} posizioni", colpiTot||targets.reduce((s,t)=>s+t.shots,0), Math.round(effNPos)||nPos),
     par, targets,
     instructions: instrText.slice(0,400)
   }
@@ -263,7 +264,7 @@ function parseMultiStageText(txt){
         const nmM2=chunk.match(/Stage\s+\d+[-\s]*([^\n]{1,60})/i)
         const nm2=nmM2?nmM2[1].replace(/\s+/g," ").trim():`Stage ${stageNum}`
         parsed={id:base+stageNum,stageNum,name:`Stage ${stageNum} — ${nm2}`,
-                desc:`${colpiTot} colpi (bersagli non rilevati)`,par,targets:[],instructions:""}
+                desc:t("{0} colpi (bersagli non rilevati)", colpiTot),par,targets:[],instructions:""}
       }
       stages.push(parsed)
     }
@@ -377,8 +378,8 @@ function DictationBox({onCommand}){
   }
   return(
     <form onSubmit={submit} style={{display:"flex",gap:6,width:"100%",marginTop:4}}>
-      <input value={text} onChange={e=>setText(e.target.value)} aria-label="Comando" enterKeyHint="send"
-        placeholder="Detta: distanza 100"
+      <input value={text} onChange={e=>setText(e.target.value)} aria-label={t("Comando")} enterKeyHint="send"
+        placeholder={t("Detta: distanza 100")}
         style={{flex:1,minWidth:0,height:36,border:"1px solid #4a5535",background:"transparent",color:"inherit",padding:"0 8px",fontSize:16,outline:0}}/>
       <button type="submit" style={{height:36,padding:"0 14px",border:"1px solid #4a5535",background:"transparent",color:"inherit"}}>OK</button>
     </form>
@@ -451,7 +452,7 @@ function WindRose({angle, setAngle, size=220}){
   const up=()=>{drag.current=false}
   const pt=(a,rad)=>[Math.sin(a*Math.PI/180)*rad,-Math.cos(a*Math.PI/180)*rad]
   return(
-    <svg ref={ref} width={size} height={size} viewBox="-60 -60 120 120" role="slider" aria-label="Direzione del vento" aria-valuenow={angle}
+    <svg ref={ref} width={size} height={size} viewBox="-60 -60 120 120" role="slider" aria-label={t("Direzione del vento")} aria-valuenow={angle}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       style={{cursor:"crosshair",touchAction:"none",flexShrink:0,userSelect:"none"}}>
       <circle cx={0} cy={0} r={56} fill="none" stroke={_grna(.25)} strokeWidth={1}/>
@@ -516,7 +517,7 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
   return(
     <div>
       <div style={{display:"flex",gap:6,marginBottom:8}}>
-        <NumInput className="vg-in" style={{flex:1}} placeholder="es. 318 m/s" value={inp}
+        <NumInput className="vg-in" style={{flex:1}} placeholder={t("es. 318 m/s")} value={inp}
           onChange={e=>setInp(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleAdd()}/>
         <button className="btn-prim" style={{fontSize:9,padding:"6px 12px"}} onClick={handleAdd}>+</button>
       </div>
@@ -532,7 +533,7 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
             ))}
           </div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,marginBottom:8}}>
-            {[["N",mvList.length,""],["MEDIA",avg?.toFixed(1),"m/s"],["SD",sd?.toFixed(1)??"—","m/s"]].map(([l,v,u])=>(
+            {[["N",mvList.length,""],[t("MEDIA"),avg?.toFixed(1),"m/s"],["SD",sd?.toFixed(1)??"—","m/s"]].map(([l,v,u])=>(
               <div key={l} style={{textAlign:"center",padding:"5px",background:_grna(.025),border:`1px solid _grna(.07)`}}>
                 <div style={{fontSize:10,color:_grna(.4),letterSpacing:".1em"}}>{l}</div>
                 <div style={{fontFamily:"'Saira Stencil One',sans-serif",fontSize:14,color:_GRN}}>{v}</div>
@@ -541,7 +542,7 @@ function MVPanel({mvList, onAdd, onRemove, onApply, appliedMv}){
             ))}
           </div>
           {avg&&<button className="btn-prim" style={{width:"100%",fontSize:9}} onClick={()=>onApply(avg)}>
-            APPLICA MV {avg.toFixed(1)} m/s {appliedMv===+avg.toFixed(1)?"✓":""}
+            {t("APPLICA MV")} {avg.toFixed(1)} m/s {appliedMv===+avg.toFixed(1)?"✓":""}
           </button>}
         </>
       )}
@@ -575,12 +576,12 @@ function CalypsoRawLog({lines,onMark,onClear}){
   const copy=()=>navigator.clipboard?.writeText(lines.join("\n")).then(()=>setCopied(true),()=>setCopied(false))
   return(
     <div style={{marginTop:12,textAlign:"left"}}>
-      <div className="lbl" style={{marginBottom:6}}>DATI GREZZI · {lines.length} righe</div>
+      <div className="lbl" style={{marginBottom:6}}>{t("DATI GREZZI ·")} {lines.length} {t("righe")}</div>
       <textarea readOnly value={lines.slice(-200).join("\n")} style={{width:"100%",height:180,fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}/>
       <div style={{display:"flex",gap:8,marginTop:8}}>
-        <button className="btn-prim" style={{flex:1}} onClick={onMark}>SEGNA</button>
-        <button className="btn-prim" style={{flex:1}} onClick={copy}>{copied?"COPIATO":"COPIA"}</button>
-        <button className="btn-prim" style={{flex:1}} onClick={()=>{setCopied(false);onClear()}}>SVUOTA</button>
+        <button className="btn-prim" style={{flex:1}} onClick={onMark}>{t("SEGNA")}</button>
+        <button className="btn-prim" style={{flex:1}} onClick={copy}>{copied?t("COPIATO"):t("COPIA")}</button>
+        <button className="btn-prim" style={{flex:1}} onClick={()=>{setCopied(false);onClear()}}>{t("SVUOTA")}</button>
       </div>
     </div>
   )
@@ -590,6 +591,11 @@ function CalypsoRawLog({lines,onMark,onClear}){
 // APP PRINCIPALE — V.E.G.A v3.0.0
 // ═══════════════════════════════════════════════════════════════
 export default function App(){
+  // Lingua dell'interfaccia e della voce: salvata nelle impostazioni, di default quella del telefono
+  const [lang, setLangState] = useState(()=>{const l=detectLang();setLang(l);return l})
+  setLang(lang)   // ad ogni render: t() legge la lingua corrente
+  const langRef = useRef(lang); langRef.current = lang
+  const changeLang = useCallback(l=>{setLang(l);setLangState(l);saveSettings({...loadSettings(),lang:l})},[])
 
   // ── Splash ──
   const [splashOn, setSplashOn]   = useState(true)
@@ -652,14 +658,18 @@ export default function App(){
   const signW = useCallback((moa, dec=2)=>{
     if(moa===null||moa===undefined||isNaN(moa))return"—"
     const v=unit==="MOA"?moa:moa/3.4377, s=Math.abs(v).toFixed(dec)
-    return +s===0 ? s : `${s} ${v>0?"DX":"SX"}`
+    return +s===0 ? s : `${s} ${v>0?t("DX"):t("SX")}`
   },[unit])
   const unitLbl = unit==="MOA"?"MOA":"mrad"
   const ttsU = useCallback((moa)=>{
     const u=unitRef.current, v=u==="MOA"?moa:moa/3.4377
-    return`${Math.abs(v).toFixed(1).replace(".",",")} ${u==="MOA"?"MOA":"millirad"} ${v>=0?"su":"giù"}`
+    const num=Math.abs(v).toFixed(1)
+    if(getLang()==="en") return`${num} ${u==="MOA"?"MOA":"mils"} ${v>=0?"up":"down"}`
+    return`${num.replace(".",",")} ${u==="MOA"?"MOA":"millirad"} ${v>=0?"su":"giù"}`
   },[])
-  const ttsW = useCallback((moa)=>ttsU(moa).replace(/su$/,"a destra").replace(/giù$/,"a sinistra"),[ttsU])
+  const ttsW = useCallback((moa)=>getLang()==="en"
+    ? ttsU(moa).replace(/up$/,"right").replace(/down$/,"left")
+    : ttsU(moa).replace(/su$/,"a destra").replace(/giù$/,"a sinistra"),[ttsU])
 
   // ── Audio Settings ──
   const [audio, setAudio] = useState(()=>({
@@ -758,7 +768,7 @@ export default function App(){
     const targets=bRows.map((r,i)=>({id:i+1,dist:Math.max(10,Math.min(2000,+r.dist||0)),shots:r.shots,pos:r.pos})).filter(t=>t.dist>=10)
     if(!targets.length)return null
     const n=stages.filter(x=>x.id>5).length+1
-    return{id:Date.now(),name:bName.trim()||`Stage ${n}`,desc:`${targets.length} bersagli`,par:+bPar||90,targets}
+    return{id:Date.now(),name:bName.trim()||`Stage ${n}`,desc:t("{0} bersagli", targets.length),par:+bPar||90,targets}
   }
   // salva lo stage in costruzione solo se non ce n'è già uno identico; ritorna quello da usare
   const saveBuiltStage = ()=>{
@@ -794,19 +804,19 @@ export default function App(){
   const setAltManual=useCallback(v=>setWx(w=>({...w,alt:v,pressureHpa:undefined})),[])
   const fetchMeteo=useCallback(()=>{
     const fail=msg=>setMeteo({busy:false,msg,err:true})
-    if(!navigator.geolocation)return fail("Posizione non disponibile in questo browser")
+    if(!navigator.geolocation)return fail(t("Posizione non disponibile in questo browser"))
     setMeteo({busy:true,msg:"",err:false})
     navigator.geolocation.getCurrentPosition(async pos=>{
       try{
         const res=await fetch(weatherUrl(pos.coords.latitude,pos.coords.longitude),{signal:AbortSignal.timeout?.(8000)})
         if(!res.ok)throw new Error(`HTTP ${res.status}`)
         const data=parseWeather(await res.json())
-        if(!data)throw new Error("risposta senza dati")
+        if(!data)throw new Error(t("risposta senza dati"))
         setWx(w=>({...w,humidity:undefined,pressureHpa:undefined,...data}))
-        const hhmm=new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})
-        setMeteo({busy:false,msg:`Aggiornato alle ${hhmm} · dati Open-Meteo`,err:false})
-      }catch(e){fail(`Meteo non scaricato: ${e.message}`)}
-    },err=>fail(err.code===1?IS_NATIVE?"Posizione negata: Impostazioni iOS > VEGA":"Posizione negata: abilitala per Bluefy in Impostazioni iOS":"Posizione non trovata, riprova"),
+        const hhmm=new Date().toLocaleTimeString(speechLocale(),{hour:"2-digit",minute:"2-digit"})
+        setMeteo({busy:false,msg:t("Aggiornato alle {0} · dati Open-Meteo", hhmm),err:false})
+      }catch(e){fail(t("Meteo non scaricato: {0}", e.message))}
+    },err=>fail(err.code===1?IS_NATIVE?t("Posizione negata: Impostazioni iOS > VEGA"):t("Posizione negata: abilitala per Bluefy in Impostazioni iOS"):t("Posizione non trovata, riprova")),
     {timeout:10000,maximumAge:300000})
   },[])
 
@@ -901,7 +911,7 @@ export default function App(){
   const resetVoice = useCallback(()=>{
     // Tocco dell'utente = gesture fresca: il remount di SpeechRecognition qui ha molte più
     // probabilità di riuscire su iOS rispetto a un retry automatico da timer.
-    setVoiceHealth("ok"); setVoiceFeed('dire "Vega + comando"'); setVoiceKey(k=>k+1)
+    setVoiceHealth("ok"); setVoiceFeed(t("dire \"Vega + comando\"")); setVoiceKey(k=>k+1)
   },[])
 
   // ── BLE Calypso ──
@@ -935,7 +945,7 @@ export default function App(){
   const toggleVisor = useCallback(async()=>{
     if(visorRef.current){visorRef.current.disconnect();return}
     setVisorError("")
-    if(!navigator.bluetooth){setVisorError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
+    if(!navigator.bluetooth){setVisorError(t("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy"));return}
     try{
       visorRef.current=await connectVisor({
         onMessage:m=>{
@@ -977,7 +987,7 @@ export default function App(){
         onDisconnect:()=>{visorRef.current=null;setVisorOn(false);setVisorBat(null)},
       })
       setVisorOn(true); setVisorUsed(true)
-    }catch(e){ if(e.name!=="NotFoundError")setVisorError("Visore: "+e.message) }
+    }catch(e){ if(e.name!=="NotFoundError")setVisorError(t("Visore: ")+e.message) }
   },[])
 
   // ── MV manuale ──
@@ -987,7 +997,7 @@ export default function App(){
   const [voiceState,      setVoiceState]      = useState("idle")
   const [voiceTranscript, setVoiceTranscript] = useState("")
   const [wakePending,     setWakePending]      = useState(false)
-  const [voiceFeed,       setVoiceFeed]        = useState('dire "Vega + comando"')
+  const [voiceFeed,       setVoiceFeed]        = useState(()=>t('dire "Vega + comando"'))
   // "ok" = mic vivo (anche se in ascolto silenzioso) · "dead" = i riavvii automatici falliscono da
   // qualche secondo (tipico su iOS Safari, che a volte rifiuta rec.start() se non parte da un tocco).
   // Prima falliva in silenzio: nessun segnale a schermo, l'utente scopriva il problema solo parlando a vuoto.
@@ -1003,26 +1013,36 @@ export default function App(){
   // disponibile. Ora: elenco voci italiane popolato da voiceschanged, preferenza per le "Enhanced/
   // Premium/Neural" (qualità nettamente superiore, scaricabili gratis da iOS Impostazioni →
   // Accessibilità → Contenuto vocale → Voci → Italiano), scelta persistita e selezionabile in Setup.
-  const [availableItVoices, setAvailableItVoices] = useState([])
-  const [ttsVoiceURI, setTtsVoiceURI] = useState(()=>loadSettings().ttsVoiceURI??null)
+  const [availableVoices, setAvailableVoices] = useState([])
+  // una voce salvata per lingua (la chiave italiana resta quella storica)
+  const voiceKeyOf = l => l==="en"?"ttsVoiceURIen":"ttsVoiceURI"
+  const [ttsVoiceURI, setTtsVoiceURI0] = useState(()=>loadSettings()[voiceKeyOf(lang)]??null)
   const [ttsRate,     setTtsRate]     = useState(()=>loadSettings().ttsRate??1.05)
   const ttsVoiceURIRef = useRef(ttsVoiceURI)
+  const setTtsVoiceURI = useCallback(uri=>{
+    ttsVoiceURIRef.current=uri; setTtsVoiceURI0(uri)
+    saveSettings({...loadSettings(),[voiceKeyOf(langRef.current)]:uri})
+  },[])
   const ttsRateRef     = useRef(ttsRate)
   useEffect(()=>{ttsVoiceURIRef.current=ttsVoiceURI},[ttsVoiceURI])
   useEffect(()=>{ttsRateRef.current=ttsRate},[ttsRate])
 
   useEffect(()=>{
     if(!window.speechSynthesis)return
+    // cambio lingua: riparte dalla voce salvata per quella lingua
+    const saved=loadSettings()[voiceKeyOf(lang)]??null
+    ttsVoiceURIRef.current=saved; setTtsVoiceURI0(saved)
     const loadVoices=()=>{
       const all=speechSynthesis.getVoices()
-      const it=all.filter(v=>v.lang?.toLowerCase().startsWith("it"))
-      setAvailableItVoices(it)
+      const it=all.filter(v=>v.lang?.toLowerCase().replace("_","-").startsWith(lang))
+      setAvailableVoices(it)
       // Se non c'è ancora una scelta salvata (o la voce salvata non è più disponibile),
       // auto-seleziona la migliore: Enhanced/Premium/Neural > Siri > prima disponibile.
       const savedStillThere=it.some(v=>v.voiceURI===ttsVoiceURIRef.current)
       if(it.length&&!savedStillThere){
         const best=it.find(v=>/enhanced|premium|neural/i.test(v.name))
                  ||it.find(v=>/siri/i.test(v.name))
+                 ||(lang==="en"&&it.find(v=>/en[-_]US/i.test(v.lang)))
                  ||it[0]
         setTtsVoiceURI(best.voiceURI)
       }
@@ -1030,13 +1050,13 @@ export default function App(){
     loadVoices()
     speechSynthesis.addEventListener("voiceschanged",loadVoices)
     return()=>speechSynthesis.removeEventListener("voiceschanged",loadVoices)
-  },[])
+  },[lang])
 
   // Persistenza scelta voce/rate — effetto separato perché lo stato è dichiarato dopo
   // il salvataggio generale delle impostazioni più in alto nel componente.
   useEffect(()=>{
-    saveSettings({...loadSettings(), ttsVoiceURI, ttsRate})
-  },[ttsVoiceURI, ttsRate])
+    saveSettings({...loadSettings(), ttsRate})
+  },[ttsRate])
 
   const echoUntilRef = useRef(0)   // fin quando ignorare l'eco della voce dell'app
   const speak = useCallback((text, priority=false)=>{
@@ -1045,7 +1065,7 @@ export default function App(){
     // iOS: ripristina synthesis se messa in pausa dal sistema
     if(speechSynthesis.paused)speechSynthesis.resume()
     const u=new SpeechSynthesisUtterance(text)
-    u.lang="it-IT"; u.rate=ttsRateRef.current; u.pitch=1.0; u.volume=1
+    u.lang=speechLocale(); u.rate=ttsRateRef.current; u.pitch=1.0; u.volume=1
     const chosen=speechSynthesis.getVoices().find(v=>v.voiceURI===ttsVoiceURIRef.current)
     if(chosen)u.voice=chosen
     u.onstart=()=>setVoiceState("speaking")
@@ -1057,11 +1077,11 @@ export default function App(){
 
   // ── Stage logic ──
   const speakTarget = useCallback((stage, idx, wx_)=>{
-    const t=stage.targets[idx]; if(!t)return
-    const s=physSolve(t.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-    const wt=s&&Math.abs(s.windMoa??0)>0.2?`, deriva ${ttsW(s.windMoa)}`:""
+    const tg=stage.targets[idx]; if(!tg)return
+    const s=physSolve(tg.dist,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wx_||wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
+    const wt=s&&Math.abs(s.windMoa??0)>0.2?t(", deriva {0}", ttsW(s.windMoa)):""
     // Solo: lettera bersaglio + alza + vento
-    speak(`${t.berLabel||t.id}. Alza ${ttsU(s?.dropMoa??0)}${wt}.`,true)
+    speak(t("{0}. Alza {1}{2}.", tg.berLabel||tg.id, ttsU(s?.dropMoa??0), wt),true)
   },[speak,ttsU,ttsW])
 
   const advanceTarget = useCallback(()=>{
@@ -1074,15 +1094,15 @@ export default function App(){
       if(g){
         const nextStageIdx=g.currentIdx+1
         if(nextStageIdx<g.stages.length){
-          speak(`Stage ${g.currentIdx+1} completato. Prossimo: ${g.stages[nextStageIdx].name}. Di "stage ${nextStageIdx+1}" per iniziare.`,true)
+          speak(t("Stage {0} completato. Prossimo: {1}. Di \"stage {2}\" per iniziare.", g.currentIdx+1, g.stages[nextStageIdx].name, nextStageIdx+1),true)
           const ng={...g,currentIdx:nextStageIdx}
           garaRef.current=ng; setGara(ng)
         }else{
-          speak(`Gara completata! Ottimo lavoro.`,true)
+          speak(t("Gara completata! Ottimo lavoro."),true)
           garaRef.current=null; setGara(null); setGaraActive(false)
         }
       }else{
-        speak("Stage completato. Ottimo lavoro.",true)
+        speak(t("Stage completato. Ottimo lavoro."),true)
       }
       return
     }
@@ -1096,7 +1116,7 @@ export default function App(){
   const onShotFired = useCallback(()=>{
     if(!stageRef.current)return
     const left=shotsLeftRef.current-1; shotsLeftRef.current=left; setShotsLeft(left)
-    if(left>0)speak(`${left} col${left===1?"po":"pi"}`)
+    if(left>0)speak(left===1?t("{0} colpo", left):t("{0} colpi", left))
     else setTimeout(()=>advanceTarget(),600)
   },[speak,advanceTarget])
 
@@ -1131,7 +1151,7 @@ export default function App(){
 
     // Nessun briefing vocale — l'atleta conosce già lo stage
     // Segnale minimo: solo il nome e il comando per partire
-    speak(`${stage.name}. Pronto. Di "via" per iniziare.`,true)
+    speak(t("{0}. Pronto. Di \"via\" per iniziare.", stage.name),true)
   },[speak,ttsU,ammoKey,scopeH,zeroM,bleConnected,activeProfile])
 
   // Attivazione effettiva dello stage ("go")
@@ -1140,14 +1160,14 @@ export default function App(){
     const g={...garaObj,currentIdx:0}
     garaRef.current=g; setGara(g); setGaraActive(true)
     setMainTab("home"); setActivePanel(null)
-    speak(`Gara "${g.name}" avviata. ${g.stages.length} stage. Inizio ${g.stages[0].name}.`,true)
+    speak(t("Gara \"{0}\" avviata. {1} stage. Inizio {2}.", g.name, g.stages.length, g.stages[0].name),true)
     setTimeout(()=>loadStage(g.stages[0]),1400)
   },[speak,loadStage])
 
   const nextGaraStage = useCallback(()=>{
     const g=garaRef.current; if(!g)return
     const idx=g.currentIdx
-    if(idx>=g.stages.length){speak("Gara già completata.",true);return}
+    if(idx>=g.stages.length){speak(t("Gara già completata."),true);return}
     const stage=g.stages[idx]
     speak(`Stage ${idx+1}: ${stage.name}`,true)
     setTimeout(()=>loadStage(stage),900)
@@ -1185,7 +1205,7 @@ export default function App(){
       if(countdown10Ref.current&&left>0&&left<=10) playBeep(660,0.08)
       if(left<=0){
         clearInterval(timerRef.current); setTimerRunning(false)
-        playTriple(); speak("Tempo scaduto",true)
+        playTriple(); speak(t("Tempo scaduto"),true)
         // dopo 3 secondi a zero torna al valore impostato
         timerResetRef.current=setTimeout(()=>{timerLeftRef.current=null; setTimerLeft(null)},3000)
       }
@@ -1255,7 +1275,7 @@ export default function App(){
       return {label:t.berLabel||t.id||i+1, dist:t.dist, sol:!!r, e:r?visorValue(r.dropMoa,unit):0, w:r?visorValue(r.windMoa,unit):0}
     })}))
   const addCardStage = (name,dists)=>setStages(prev=>[...prev,{ id:Date.now(),
-    name:name||`Stage ${prev.filter(x=>x.id>5).length+1}`, desc:`${dists.length} bersagli`, par:90,
+    name:name||`Stage ${prev.filter(x=>x.id>5).length+1}`, desc:t("{0} bersagli", dists.length), par:90,
     targets:dists.map((d,i)=>({id:i+1,dist:d,shots:1,pos:"Prono"})) }])
 
   // Visore: correzioni nell'unità scelta. + = su / destra
@@ -1313,7 +1333,7 @@ export default function App(){
 
   // ── BLE Calypso ──
   const connectCalypso = useCallback(async()=>{
-    if(!navigator.bluetooth){setBleError("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy");return}
+    if(!navigator.bluetooth){setBleError(t("Web Bluetooth non disponibile: su iPhone apri VEGA con Bluefy"));return}
     setBleError(""); setRawLog(null)
     let step="scelta" // fase in corso, per capire dove si ferma
     try{
@@ -1361,8 +1381,8 @@ export default function App(){
       // mai muti: se la lista non si apre questo e' l'unico indizio (Bluefy puo lanciare errori senza messaggio)
       const msg=e?.message||(typeof e==="string"&&e)||e?.name||""
       setBleError(step==="scelta"
-        ?`Nessun dispositivo scelto${msg?`: ${msg}`:""}. Se la lista non si e' aperta, chiudi e riapri Bluefy`
-        :`BLE (${step}): ${msg||"errore senza dettagli"}`)
+        ?t("Nessun dispositivo scelto{0}. Se la lista non si e' aperta, chiudi e riapri Bluefy", msg?`: ${msg}`:"")
+        :`BLE (${step}): ${msg||t("errore senza dettagli")}`)
     }
   },[pushRaw])
 
@@ -1386,18 +1406,18 @@ export default function App(){
         }
       }
       const stagesFound=parseMultiStageText(text)
-      if(!stagesFound.length||!stagesFound[0].targets.length){setBleError("Nessuna distanza trovata");return}
+      if(!stagesFound.length||!stagesFound[0].targets.length){setBleError(t("Nessuna distanza trovata"));return}
       const baseName=file.name.replace(/\.[^.]+$/,"")
       const namedStages=stagesFound.map((s,i)=>({...s,name:stagesFound.length>1?s.name:`PDF: ${baseName}`}))
       setStages(prev=>[...prev,...namedStages])
       if(namedStages.length>1){
-        const garaObj={id:Date.now(),name:`Gara — ${baseName}`,stages:namedStages,currentIdx:0}
+        const garaObj={id:Date.now(),name:t("Gara — {0}", baseName),stages:namedStages,currentIdx:0}
         setGara(garaObj); garaRef.current=garaObj; setGaraActive(false)
-        speak(`Gara importata: ${namedStages.length} stage. Dì "Vega avvia gara" per iniziare.`)
+        speak(t("Gara importata: {0} stage. Dì \"Vega avvia gara\" per iniziare.", namedStages.length))
       }else{
-        speak(`Stage importato: ${namedStages[0].targets.length} bersagli`)
+        speak(t("Stage importato: {0} bersagli", namedStages[0].targets.length))
       }
-    }catch(e){setBleError("Errore: "+e.message)}
+    }catch(e){setBleError(t("Errore: ")+e.message)}
     finally{setPdfLoading(false)}
   },[speak])
 
@@ -1415,23 +1435,23 @@ export default function App(){
           const s=document.createElement('script')
           s.src='https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js'
           s.onload=res
-          s.onerror=()=>rej(new Error('Tesseract CDN non raggiungibile — verifica connessione'))
+          s.onerror=()=>rej(new Error(t("Tesseract CDN non raggiungibile — verifica connessione")))
           document.head.appendChild(s)
         })
       }
       const {data:{text}}=await window.Tesseract.recognize(file,'ita+eng',{logger:()=>{}})
       URL.revokeObjectURL(previewUrl)
       const stagesFound=parseMultiStageText(text)
-      if(!stagesFound.length||!stagesFound[0].targets.length){setBleError("Nessuna distanza trovata nella foto");setCamPreview(null);return}
-      const fname=file.name?.replace(/\.[^.]+$/,"")||"Foto"
-      const namedStages=stagesFound.map((s,i)=>({...s,name:stagesFound.length>1?s.name:`Foto: ${fname}`}))
+      if(!stagesFound.length||!stagesFound[0].targets.length){setBleError(t("Nessuna distanza trovata nella foto"));setCamPreview(null);return}
+      const fname=file.name?.replace(/\.[^.]+$/,"")||t("Foto")
+      const namedStages=stagesFound.map((s,i)=>({...s,name:stagesFound.length>1?s.name:t("Foto: {0}", fname)}))
       setStages(prev=>[...prev,...namedStages])
       if(namedStages.length>1){
-        const garaObj={id:Date.now(),name:`Gara — ${fname}`,stages:namedStages,currentIdx:0}
+        const garaObj={id:Date.now(),name:t("Gara — {0}", fname),stages:namedStages,currentIdx:0}
         setGara(garaObj); garaRef.current=garaObj; setGaraActive(false)
-        speak(`Gara da foto: ${namedStages.length} stage rilevati. Dì "Vega avvia gara" per iniziare.`)
+        speak(t("Gara da foto: {0} stage rilevati. Dì \"Vega avvia gara\" per iniziare.", namedStages.length))
       }else{
-        speak(`Stage da foto: ${namedStages[0].targets.length} bersagli`)
+        speak(t("Stage da foto: {0} bersagli", namedStages[0].targets.length))
       }
       setCamPreview(null)
     }catch(e){setBleError("OCR: "+e.message);setCamPreview(null)}
@@ -1440,41 +1460,41 @@ export default function App(){
 
   // ── Voice ──
   const handleVoiceCommand = useCallback((txt)=>{
-    const t=txt.toLowerCase().trim(); setVoiceTranscript(txt)
+    const tx=txt.toLowerCase().trim(); setVoiceTranscript(txt)
 
     const solution=(d)=>{
       const r=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-      if(r)speak(`A ${d} metri: alzo ${ttsU(r.dropMoa)}, deriva ${ttsW(r.windMoa)}`,true)
+      if(r)speak(t("A {0} metri: alzo {1}, deriva {2}", d, ttsU(r.dropMoa), ttsW(r.windMoa)),true)
     }
     // Durata del timer (e dello stage caricato); non lo avvia
     const setDuration=(secs)=>{
-      if(timerRunningRef.current){speak("Timer in corso",true);return}
+      if(timerRunningRef.current){speak(t("Timer in corso"),true);return}
       if(stageRef.current)setStagePar(stageRef.current.id,secs)
       armTimer(secs)
-      speak(`Tempo impostato, ${secs} secondi`,true)
+      speak(t("Tempo impostato, {0} secondi", secs),true)
     }
     // Dopo "timer" senza numero, il numero successivo è la durata
     if(Date.now()<timerAskRef.current){
-      const secs=parseDuration(t)
+      const secs=parseDuration(tx)
       if(secs){timerAskRef.current=0; setDuration(secs); return}
     }
-    const q=quickCommand(t)
+    const q=quickCommand(tx)
     if(q){
       timerAskRef.current=0
       if(q.type==="target"){voiceTarget(q.value,q.letter);return}
-      if(q.type==="clearTargets"){setRetTargets([]);retRef.current=[];setRetSel(null);speak("Bersagli cancellati",true);return}
+      if(q.type==="clearTargets"){setRetTargets([]);retRef.current=[];setRetSel(null);speak(t("Bersagli cancellati"),true);return}
       if(q.type==="dist"&&mainTabRef.current==="reticle"){voiceTarget(q.value);return}
       if(q.type==="go"||q.type==="next"){
         // Il riconoscitore confonde "via" e "vai": decide lo stato
         if(stagePendingRef.current){startStageRef.current?.();return}
         if(stageActiveRef.current){onShotFiredRef.current?.();return}
-        if(!timerRunningRef.current){startTimer(0);speak("Partito")}
+        if(!timerRunningRef.current){startTimer(0);speak(t("Partito"))}
         return
       }
-      if(q.type==="stop"){stopTimer();speak("Timer fermo");return}
+      if(q.type==="stop"){stopTimer();speak(t("Timer fermo"));return}
       if(q.type==="timer"){
         if(q.secs){setDuration(q.secs);return}
-        timerAskRef.current=Date.now()+8000; speak("Quanti secondi?",true); return
+        timerAskRef.current=Date.now()+8000; speak(t("Quanti secondi?"),true); return
       }
       if(q.type==="solution"){solution(distRef.current);return}
       if(q.type==="dist"){
@@ -1487,31 +1507,32 @@ export default function App(){
     const IT_NUM={'uno':1,'due':2,'tre':3,'quattro':4,'cinque':5,'sei':6,'sette':7,'otto':8,'nove':9,'dieci':10}
 
     // ── Comandi GARA ──
-    if(/avvia\s*gara|inizia\s*gara|start\s*gara/.test(t)){
+    if(/avvia\s*gara|inizia\s*gara|start\s*gara|(?:start|begin)\s*(?:the\s*)?match/.test(tx)){
       if(garaRef.current){startGara(garaRef.current)}
-      else speak("Nessuna gara caricata. Importa un PDF con gli stage.",true)
+      else speak(t("Nessuna gara caricata. Importa un PDF con gli stage."),true)
       return
     }
-    if(/stato\s*gara|gara\s*stato|gara\s*info/.test(t)){
+    if(/stato\s*gara|gara\s*stato|gara\s*info|match\s*(?:status|info)/.test(tx)){
       const g=garaRef.current
-      if(!g){speak("Nessuna gara attiva",true);return}
-      speak(`Gara: stage ${g.currentIdx+1} di ${g.stages.length}. ${stageActive?"In corso.":"In attesa."}`,true)
+      if(!g){speak(t("Nessuna gara attiva"),true);return}
+      speak(t("Gara: stage {0} di {1}. {2}", g.currentIdx+1, g.stages.length, stageActive?t("In corso."):t("In attesa.")),true)
       return
     }
-    if(/annulla\s*gara|esci\s*gara|fine\s*gara/.test(t)){
+    if(/annulla\s*gara|esci\s*gara|fine\s*gara|(?:cancel|end|quit)\s*(?:the\s*)?match/.test(tx)){
       garaRef.current=null; setGara(null); setGaraActive(false)
-      speak("Gara annullata",true); return
+      speak(t("Gara annullata"),true); return
     }
 
     // ── "next" / "prossimo": salta al bersaglio successivo ──
-    if(/^(next|prossimo|avanti|avanza)$/.test(t)){
+    if(/^(next|prossimo|avanti|avanza)$/.test(tx)){
       if(stageActiveRef.current){advanceTarget();return}
-      speak("Nessuno stage attivo",true); return
+      speak(t("Nessuno stage attivo"),true); return
     }
 
     // ── "stage N" / "inizio stage N" / "carica stage N" ──
-    const sm=t.match(/(?:inizio|carica|avvia|vai\s+a)?\s*stage\s+(\d+|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)/i)
-             ||t.match(/palco\s+(\d+)/i)
+    const ntx=normalize(tx)
+    const sm=ntx.match(/(?:inizio|carica|avvia|vai a|load|start|go to)?\s*stage\s+(\d+)/i)
+             ||ntx.match(/palco\s+(\d+)/i)
     if(sm){
       const raw=sm[1].toLowerCase(); const n=IT_NUM[raw]??+raw
       const g=garaRef.current
@@ -1522,39 +1543,39 @@ export default function App(){
       if(target){
         if(g){const ng={...g,currentIdx:g.stages.indexOf(target)};garaRef.current=ng;setGara(ng)}
         loadStage(target)
-      }else speak(`Stage ${n} non trovato`,true)
+      }else speak(t("Stage {0} non trovato", n),true)
       return
     }
-    if(/fuoco|colpo|sparo/.test(t)){onShotFiredRef.current?.();return}
-    if(/ripeti|risenti|ridillo/.test(t)){
+    if(/fuoco|colpo|sparo|\bfire\b|\bshot\b|\bshoot\b/.test(tx)){onShotFiredRef.current?.();return}
+    if(/ripeti|risenti|ridillo|\brepeat\b|say again/.test(tx)){
       if(currentStage&&stageActive)speakTarget(currentStage,tgtIdx,wx)
       return
     }
-    const cmd=parseValue(t)
+    const cmd=parseValue(tx)
     if(cmd){
       const v=cmd.value
       if(cmd.type==="dist"&&mainTabRef.current==="reticle"){voiceTarget(v);return}
       if(cmd.type==="dist"){
         setDist(v);distRef.current=v
         const r=physSolve(v,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-        if(r)speak(`${v} metri: alza ${ttsU(r.dropMoa)}, vento ${ttsW(r.windMoa)}`,true)
+        if(r)speak(t("{0} metri: alza {1}, vento {2}", v, ttsU(r.dropMoa), ttsW(r.windMoa)),true)
       }else if(cmd.type==="wind"){
-        setWx(w=>({...w,wind:v,windAngle:cmd.angle??w.windAngle}));speak(`Vento ${v} metri al secondo`,true)
-      }else if(cmd.type==="temp"){setTempManual(v);speak(`Temperatura ${v} gradi`,true)}
-      else if(cmd.type==="alt"){setAltManual(v);speak(`Quota ${v} metri`,true)}
-      else{setZeroM(v);speak(`Zero a ${v} metri`,true)}
+        setWx(w=>({...w,wind:v,windAngle:cmd.angle??w.windAngle}));speak(t("Vento {0} metri al secondo", v),true)
+      }else if(cmd.type==="temp"){setTempManual(v);speak(t("Temperatura {0} gradi", v),true)}
+      else if(cmd.type==="alt"){setAltManual(v);speak(t("Quota {0} metri", v),true)}
+      else{setZeroM(v);speak(t("Zero a {0} metri", v),true)}
       return
     }
-    if(/alzo|correzione|dati/.test(t)){
+    if(/alzo|correzione|dati|\bdope\b|\bdata\b|windage|elevation|correction/.test(tx)){
       const s=physSolve(distRef.current,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-      if(s)speak(`A ${distRef.current} metri: alza ${ttsU(s.dropMoa)}, vento ${ttsW(s.windMoa)}`,true)
+      if(s)speak(t("A {0} metri: alza {1}, vento {2}", distRef.current, ttsU(s.dropMoa), ttsW(s.windMoa)),true)
       return
     }
-    if(/millirad|mrad/.test(t)){setUnit("MRAD");speak("Millirad attivo");return}
-    if(/\bmoa\b/.test(t)){setUnit("MOA");speak("MOA attivo");return}
-    const tm=t.match(/\btimer\b(.*)/);if(tm){const secs=parseDuration(tm[1].trim());if(secs){setDuration(secs);return}}
-    if(/stop|ferma/.test(t)){stopTimer();speak("Timer fermo");return}
-    speak("Comando non riconosciuto")
+    if(/millirad|mrad|\bmils?\b|milliradian/.test(tx)){setUnit("MRAD");speak(t("Millirad attivo"));return}
+    if(/\bmoa\b/.test(tx)){setUnit("MOA");speak(t("MOA attivo"));return}
+    const tm=tx.match(/\btimer\b(.*)/);if(tm){const secs=parseDuration(tm[1].trim());if(secs){setDuration(secs);return}}
+    if(/stop|ferma/.test(tx)){stopTimer();speak(t("Timer fermo"));return}
+    speak(t("Comando non riconosciuto"))
   },[advanceTarget,nextGaraStage,startGara,loadStage,speakTarget,speak,ttsU,ttsW,startTimer,stopTimer,armTimer,setStagePar,stages,stageActive,currentStage,tgtIdx,wx])
 
   const timerAskRef = useRef(0)
@@ -1563,7 +1584,7 @@ export default function App(){
     let d=value, id=letter
     if(d==null){
       d=retRef.current.find(x=>x.id===letter)?.dist
-      if(!d){speak(`Bersaglio ${letter} non impostato`,true);return}
+      if(!d){speak(t("Bersaglio {0} non impostato", letter),true);return}
     }else{
       const r=setTarget(retRef.current,d,letter??undefined); if(!r.id)return
       id=r.id; retRef.current=r.list; setRetTargets(r.list)
@@ -1571,7 +1592,7 @@ export default function App(){
     setRetSel(id); setMainTab("reticle"); setActivePanel(null)
     if(!stageRef.current){setDist(d);distRef.current=d}
     const s=physSolve(d,ammoKeyRef.current,scopeHRef.current,zeroMRef.current,wxRef.current,truingDF(activeProfileRef.current),bcModelRef.current,rifleOf(activeProfileRef.current))
-    speak(`${id}, ${d} metri`+(s?`: alza ${ttsU(s.dropMoa)}, vento ${ttsW(s.windMoa)}`:""),true)
+    speak(t("{0}, {1} metri", id, d)+(s?t(": alza {0}, vento {1}", ttsU(s.dropMoa), ttsW(s.windMoa)):""),true)
   }
   const timerRunningRef = useRef(false); timerRunningRef.current = timerRunning
   // Il microfono resta aperto quando cambia lo stato: legge sempre l'ultima versione dei comandi
@@ -1579,8 +1600,8 @@ export default function App(){
 
   useEffect(()=>{
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition
-    if(!SR){setVoiceFeed("Voce: usa il microfono della tastiera");return}
-    const rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang="it-IT"; recRef.current=rec
+    if(!SR){setVoiceFeed(t("Voce: usa il microfono della tastiera"));return}
+    const rec=new SR(); rec.continuous=true; rec.interimResults=true; rec.lang=speechLocale(); recRef.current=rec
     const FAST=["go","next","stop"]   // eseguiti subito, senza aspettare la fine della frase
     let early=null
     const isEcho=()=>!!window.speechSynthesis?.speaking||Date.now()<echoUntilRef.current
@@ -1602,7 +1623,7 @@ export default function App(){
           failStreak++
           if(failStreak>=MAX_FAIL_STREAK){
             setVoiceHealth("dead")
-            setVoiceFeed("Mic fermo — tocca ⟳ MIC")
+            setVoiceFeed(t("Mic fermo — tocca ⟳ MIC"))
             return // niente altri retry automatici, evita loop rumoroso
           }
           scheduleRestart(500) // ritenta con backoff più lungo
@@ -1632,7 +1653,7 @@ export default function App(){
         if(early){ const done=q?.type===early; early=null; if(done)return }  // già eseguito sul parziale
         if(rest===null&&q?.type!=="stop"&&isEcho())return
         if(wakePendRef.current){
-          if(!text||/^dimmi\W*$/i.test(text))return // eco del "Dimmi" o solo "Vega": resto in ascolto
+          if(!text||/^(dimmi|go ahead)\W*$/i.test(text))return // eco del "Dimmi" o solo "Vega": resto in ascolto
           setWakePending(false);wakePendRef.current=false
           clearTimeout(wakeTimeoutRef.current);setVoiceState("idle")
           run("CMD: "+text, text)
@@ -1640,8 +1661,8 @@ export default function App(){
           run("CMD: "+rest, rest)
         }else if(rest===""){
           setWakePending(true);wakePendRef.current=true
-          setVoiceState("waiting");setVoiceFeed("VEGA — dì il comando")
-          speak("Dimmi")
+          setVoiceState("waiting");setVoiceFeed(t("VEGA — dì il comando"))
+          speak(t("Dimmi"))
           wakeTimeoutRef.current=setTimeout(()=>{setWakePending(false);wakePendRef.current=false;setVoiceState("idle");setVoiceFeed("Timeout")},8000)
         }else if(q||Date.now()<timerAskRef.current&&parseDuration(text)){
           run("CMD: "+text, text)
@@ -1657,7 +1678,7 @@ export default function App(){
       if(e.error==="no-speech"||e.error==="aborted")return
       errored=true
       // "not-allowed"/"service-not-allowed" su iOS spesso significa che serve un tocco per ripartire
-      setVoiceFeed(e.error==="network"?"Mic: rete assente":"Mic: "+e.error)
+      setVoiceFeed(e.error==="network"?t("Mic: rete assente"):"Mic: "+e.error)
     }
     let stopped=false
     rec.onend=()=>{
@@ -1666,9 +1687,9 @@ export default function App(){
       scheduleRestart(errored?600:120)
       errored=false
     }
-    try{rec.start();setVoiceState("idle");setVoiceHealth("ok")}catch{setVoiceFeed("Mic N/D");setVoiceHealth("dead")}
+    try{rec.start();setVoiceState("idle");setVoiceHealth("ok")}catch{setVoiceFeed(t("Mic N/D"));setVoiceHealth("dead")}
     return()=>{stopped=true;clearTimeout(restartTimer);try{rec.stop()}catch{}}
-  },[speak,voiceKey])
+  },[speak,voiceKey,lang])
 
   useEffect(()=>()=>{
     cancelAnimationFrame(rafRef.current)
@@ -1824,7 +1845,7 @@ export default function App(){
 
       {activePanel?(
         <button className="btn-out" style={{fontSize:10,padding:"5px 10px",minHeight:36}}
-          onClick={()=>setActivePanel(null)}>‹ {mainTab==="profiles"?"PROFILI":"HOME"}</button>
+          onClick={()=>setActivePanel(null)}>‹ {mainTab==="profiles"?t("PROFILI"):"HOME"}</button>
       ):(
         <div style={{display:"flex",alignItems:"center",gap:8}}>
           <div className="orb glow-t" style={{fontSize:14,letterSpacing:".3em",fontWeight:900,color:T.grn}}>V·E·G·A</div>
@@ -1832,7 +1853,7 @@ export default function App(){
             <span style={{fontSize:10,color:AMB,fontFamily:"'Saira Stencil One',sans-serif",animation:"bleBlip 1.2s infinite"}}>● STAGE</span>
           )}
           {stagePending&&!stageActive&&(
-            <span style={{fontSize:10,color:CYN,fontFamily:"'Saira Stencil One',sans-serif",animation:"bleBlip 1s infinite"}}>◌ PRONTO</span>
+            <span style={{fontSize:10,color:CYN,fontFamily:"'Saira Stencil One',sans-serif",animation:"bleBlip 1s infinite"}}>{t("◌ PRONTO")}</span>
           )}
         </div>
       )}
@@ -1859,15 +1880,15 @@ export default function App(){
         color:voiceHealth==="dead"?RED:stageActive?AMB:stagePending?CYN:T.textDim}}>
         <div style={{flex:1,display:HAS_SPEECH?"block":"none"}}>
           {voiceHealth==="dead"
-            ?<span style={{animation:"bleBlip 1s infinite"}}>⚠ Mic fermo — tocca <b>⟳ MIC</b> per riattivare</span>
+            ?<span style={{animation:"bleBlip 1s infinite"}}>{t("⚠ Mic fermo — tocca")} <b>⟳ MIC</b> {t("per riattivare")}</span>
             :voiceTranscript
               ?<span style={{color:CYN}}>{voiceTranscript}</span>
               :stageActive
-                ?<span>Di <b style={{color:AMB}}>"vai"</b> a ogni colpo</span>
+                ?<span>{t("Di")} <b style={{color:AMB}}>{t("\"vai\"")}</b> {t("a ogni colpo")}</span>
                 :stagePending
-                  ?<span style={{animation:"bleBlip 1s infinite"}}>Di <b style={{color:CYN}}>"via"</b> per avviare</span>
+                  ?<span style={{animation:"bleBlip 1s infinite"}}>{t("Di")} <b style={{color:CYN}}>{t("\"via\"")}</b> {t("per avviare")}</span>
                   :gara&&!stageActive
-                    ?<span>Di <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> per iniziare</span>
+                    ?<span>{t("Di")} <b style={{color:PRP}}>"stage {gara.currentIdx+1}"</b> {t("per iniziare")}</span>
                     :voiceFeed}
         </div>
         {HAS_SPEECH&&(
@@ -1894,9 +1915,9 @@ export default function App(){
         </div>
         <button className="btn-prim" style={{fontSize:12,padding:"10px 20px",background:CYN,color:"#001820",
           fontWeight:900,letterSpacing:".15em",animation:"bleBlip .8s infinite"}}
-          onClick={startStage}>PARTI</button>
+          onClick={startStage}>{t("PARTI")}</button>
         <button className="btn-out red" style={{fontSize:10,padding:"8px 10px"}}
-          onClick={()=>{setStagePending(false);stagePendingRef.current=false;stageRef.current=null;setCurrentStage(null);speak("Annullato")}}>■</button>
+          onClick={()=>{setStagePending(false);stagePendingRef.current=false;stageRef.current=null;setCurrentStage(null);speak(t("Annullato"))}}>■</button>
       </div>
     )}
 
@@ -1916,7 +1937,7 @@ export default function App(){
         <div style={{display:"flex",gap:5,flexShrink:0}}>
           <button className="btn-prim amb" style={{fontSize:10,padding:"8px 12px"}} onClick={onShotFired}>▶</button>
           <button className="btn-out red" style={{fontSize:10,padding:"8px 10px"}}
-            onClick={()=>{setStageActive(false);setStagePending(false);stageRef.current=null;stopTimer();speak("Interrotto")}}>■</button>
+            onClick={()=>{setStageActive(false);setStagePending(false);stageRef.current=null;stopTimer();speak(t("Interrotto"))}}>■</button>
         </div>
       </div>
     )}
@@ -1943,10 +1964,10 @@ export default function App(){
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
               <div style={{minWidth:0}}>
                 <div style={{margin:0,fontSize:20,letterSpacing:".1em",lineHeight:1.05,fontFamily:"'Saira Stencil One',sans-serif",color:"#dccfa6",textTransform:"uppercase",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{currentStage.name}</div>
-                <div style={{fontSize:11,color:"#9aa07a",marginTop:4,fontFamily:"'Share Tech Mono',monospace"}}>{totShots} COLPI · {tg.length} BERSAGLI · PAR {currentStage.par??secs} S</div>
+                <div style={{fontSize:11,color:"#9aa07a",marginTop:4,fontFamily:"'Share Tech Mono',monospace"}}>{totShots} {t("COLPI ·")} {tg.length} {t("BERSAGLI · PAR")} {currentStage.par??secs} S</div>
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6,border:`1px solid ${stageActive?AMB:CYN}`,padding:"4px 8px",color:stageActive?AMB:CYN,fontWeight:700,fontSize:13,letterSpacing:".16em",flexShrink:0,fontFamily:"'Barlow Condensed',sans-serif"}}>
-                <i style={{width:8,height:8,background:stageActive?AMB:CYN,display:"block"}}/>{stageActive?"IN CORSO":"PRONTO"}
+                <i style={{width:8,height:8,background:stageActive?AMB:CYN,display:"block"}}/>{stageActive?t("IN CORSO"):t("PRONTO")}
               </div>
             </div>
             <div style={{display:"flex",gap:4,alignItems:"center"}}>
@@ -1958,7 +1979,7 @@ export default function App(){
             </div>
             <div className="brk-w" style={{"--c":tc,border:"1px solid #38412a",padding:"10px 14px 12px"}}>
               <div style={{...LBL,display:"flex",justifyContent:"space-between"}}>
-                <span><b style={{color:GRN,fontWeight:600}}>TIMER</b> // RESIDUO</span>
+                <span><b style={{color:GRN,fontWeight:600}}>TIMER</b> {t("// RESIDUO")}</span>
                 <span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>ALERT 30 · 10</span>
               </div>
               <div style={{fontSize:76,lineHeight:1,textAlign:"center",color:tc,marginTop:8,fontFamily:"'Share Tech Mono',monospace",
@@ -1974,8 +1995,8 @@ export default function App(){
             {curTarget&&(
               <div className="brk-w" style={{"--c":AMB,border:"1px solid #38412a",padding:"10px 14px 12px",display:"flex",flexDirection:"column",minHeight:140}}>
                 <div style={{...LBL,display:"flex",justifyContent:"space-between"}}>
-                  <span><b style={{color:AMB,fontWeight:600}}>BERSAGLIO</b> // {stageActive?"ATTIVO":"PRIMO"}</span>
-                  <span style={{color:"#dccfa6",fontSize:13,letterSpacing:".14em",textTransform:"uppercase"}}>{curTarget.pos}</span>
+                  <span><b style={{color:AMB,fontWeight:600}}>{t("BERSAGLIO")}</b> // {stageActive?t("ATTIVO"):t("PRIMO")}</span>
+                  <span style={{color:"#dccfa6",fontSize:13,letterSpacing:".14em",textTransform:"uppercase"}}>{t(curTarget.pos)}</span>
                 </div>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:6}}>
                   <div style={{fontSize:64,lineHeight:1,color:AMB,fontFamily:"'Saira Stencil One',sans-serif"}}>T{curTarget.id}</div>
@@ -1986,51 +2007,51 @@ export default function App(){
                     const on=stageActive?i<shotsLeft:true
                     return <i key={i} style={{width:24,height:24,display:"block",background:on?AMB:"transparent",border:on?"none":`1px solid ${AMB}`,boxSizing:"border-box"}}/>
                   })}
-                  <span style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#9aa07a",marginLeft:4,fontFamily:"'Barlow Condensed',sans-serif"}}>{stageActive?`${shotsLeft} COLPI RIMASTI`:`${curTarget.shots} COLPI`}</span>
+                  <span style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#9aa07a",marginLeft:4,fontFamily:"'Barlow Condensed',sans-serif"}}>{stageActive?t("{0} COLPI RIMASTI", shotsLeft):t("{0} COLPI", curTarget.shots)}</span>
                 </div>
               </div>
             )}
             {curSol&&(
               <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:10}}>
                 <div className="brk-w" style={{"--c":GRN,border:"1px solid #38412a",padding:"10px 12px",minHeight:100}}>
-                  <div style={LBL}>ALZO</div>
+                  <div style={LBL}>{t("ALZO")}</div>
                   <div style={{fontSize:42,lineHeight:1,color:curSol.dropMoa>=0?GRN:AMB,marginTop:6,whiteSpace:"nowrap",fontFamily:"'Saira Stencil One',sans-serif"}}>{signU(curSol.dropMoa)}</div>
                   <div style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} ↑</div>
                 </div>
                 <div className="brk-w" style={{"--c":CYN,border:"1px solid #38412a",padding:"10px 12px",minHeight:100}}>
-                  <div style={LBL}>VENTO</div>
+                  <div style={LBL}>{t("VENTO")}</div>
                   <div style={{fontSize:42,lineHeight:1,color:CYN,marginTop:6,whiteSpace:"nowrap",fontFamily:"'Saira Stencil One',sans-serif"}}>{signW(curSol.windMoa)}</div>
                   <div style={{fontSize:13,fontWeight:700,letterSpacing:".14em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} → <span style={{color:"#9aa07a"}}>{wx.wind.toFixed(1)} M/S</span></div>
                 </div>
               </div>
             )}
             {visorUsed&&!visorOn&&(
-              <button onClick={toggleVisor} style={{height:44,border:`1px solid ${AMB}`,background:"transparent",color:AMB,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>RICOLLEGA VISORE</button>
+              <button onClick={toggleVisor} style={{height:44,border:`1px solid ${AMB}`,background:"transparent",color:AMB,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>{t("RICOLLEGA VISORE")}</button>
             )}
             <div style={{border:"1px dashed #4a5535",padding:"8px 12px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
-              <span style={{...LBL,justifyContent:"flex-start",gap:8}}>PROSSIMO</span>
+              <span style={{...LBL,justifyContent:"flex-start",gap:8}}>{t("PROSSIMO")}</span>
               <span style={{fontSize:14,fontFamily:"'Share Tech Mono',monospace",color:"#dccfa6",textAlign:"right",textTransform:"uppercase"}}>
-                {nextT?<>T{nextT.id} · {nextT.dist} M · <span style={{color:GRN}}>{signU(nextSol?.dropMoa??0,1)} ↑</span> · {nextT.pos}</>:"ULTIMO BERSAGLIO"}
+                {nextT?<>T{nextT.id} · {nextT.dist} M · <span style={{color:GRN}}>{signU(nextSol?.dropMoa??0,1)} ↑</span> · {t(nextT.pos)}</>:t("ULTIMO BERSAGLIO")}
               </span>
             </div>
             <div style={{display:"flex",gap:10,marginTop:"auto"}}>
               {stageActive?(
                 <button onClick={onShotFired} style={{flex:1,height:72,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",fontSize:26,letterSpacing:".14em",cursor:"pointer",
-                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>▶ COLPO</button>
+                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>{t("▶ COLPO")}</button>
               ):(
                 <button onClick={startStage} style={{flex:1,height:72,border:0,background:CYN,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",fontSize:26,letterSpacing:".14em",cursor:"pointer",animation:"bleBlip .8s infinite",
-                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>PARTI</button>
+                  clipPath:"polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))"}}>{t("PARTI")}</button>
               )}
-              <button aria-label="Interrompi stage" style={{width:72,height:72,border:`2px solid ${RED}`,background:"transparent",color:RED,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}
+              <button aria-label={t("Interrompi stage")} style={{width:72,height:72,border:`2px solid ${RED}`,background:"transparent",color:RED,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}
                 onClick={()=>{
-                  if(stageActive){setStageActive(false);setStagePending(false);stageRef.current=null;stopTimer();speak("Interrotto")}
-                  else{setStagePending(false);stagePendingRef.current=false;stageRef.current=null;setCurrentStage(null);speak("Annullato")}
+                  if(stageActive){setStageActive(false);setStagePending(false);stageRef.current=null;stopTimer();speak(t("Interrotto"))}
+                  else{setStagePending(false);stagePendingRef.current=false;stageRef.current=null;setCurrentStage(null);speak(t("Annullato"))}
                 }}>
                 <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="3" width="20" height="20" fill="currentColor"/></svg>
               </button>
             </div>
             <div style={{display:"flex",alignItems:"center",gap:10,borderTop:"1px solid #38412a",paddingTop:8}}>
-              <span style={{fontSize:11,color:"#9aa07a",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>DÌ «VAI»</span>
+              <span style={{fontSize:11,color:"#9aa07a",whiteSpace:"nowrap",fontFamily:"'Share Tech Mono',monospace"}}>{t("DÌ «VAI»")}</span>
               <div style={{flex:1,height:6,background:"#232a18",position:"relative"}}>
                 <div style={{position:"absolute",left:0,top:0,bottom:0,width:`${mic}%`,background:GRN,transition:"width .1s"}}/>
                 <div style={{position:"absolute",left:"62%",top:-3,bottom:-3,width:2,background:AMB}}/>
@@ -2047,12 +2068,12 @@ export default function App(){
           <div className="mn" style={{display:"flex",gap:14,alignItems:"center",borderTop:"1px solid #38412a",borderBottom:"1px solid #38412a",padding:"5px 0",marginBottom:8,fontSize:11,color:"#9aa07a",letterSpacing:".14em",fontFamily:"'Share Tech Mono',monospace"}}>
             <span style={{display:"flex",alignItems:"center",gap:5,color:GRN}}><i style={{width:7,height:7,background:GRN,display:"inline-block"}}/>SYS OK</span>
             <span style={{display:"flex",alignItems:"center",gap:5,color:bleConnected?CYN:"#6b7352"}}><i style={{width:7,height:7,background:bleConnected?CYN:"#6b7352",display:"inline-block"}}/>CALYPSO</span>
-            <span style={{display:"flex",alignItems:"center",gap:5,color:voiceHealth==="dead"?RED:AMB}}><i style={{width:7,height:7,background:voiceHealth==="dead"?RED:AMB,display:"inline-block"}}/>{voiceHealth==="dead"?"MIC OFF":"VOX ARMATO"}</span>
-            <span style={{marginLeft:"auto"}}>{new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"short"}).replace(".","").toUpperCase()} {new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"})}</span>
+            <span style={{display:"flex",alignItems:"center",gap:5,color:voiceHealth==="dead"?RED:AMB}}><i style={{width:7,height:7,background:voiceHealth==="dead"?RED:AMB,display:"inline-block"}}/>{voiceHealth==="dead"?"MIC OFF":t("VOX ARMATO")}</span>
+            <span style={{marginLeft:"auto"}}>{new Date().toLocaleDateString(speechLocale(),{day:"2-digit",month:"short"}).replace(".","").toUpperCase()} {new Date().toLocaleTimeString(speechLocale(),{hour:"2-digit",minute:"2-digit"})}</span>
           </div>
           <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,marginBottom:8}}>
             <div style={{minWidth:0}}>
-              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>PROFILO ATTIVO</div>
+              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>{t("PROFILO ATTIVO")}</div>
               <div style={{fontSize:20,fontWeight:700,letterSpacing:".06em",marginTop:2,fontFamily:"'Barlow Condensed',sans-serif",color:"#dccfa6",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeProfile?.name??ammoKey}</div>
             </div>
             <div style={{fontSize:12,color:"#9aa07a",textAlign:"right",lineHeight:1.5,fontFamily:"'Share Tech Mono',monospace",flexShrink:0}}>
@@ -2063,7 +2084,7 @@ export default function App(){
           <div style={{marginBottom:8}}>
             <div className={"brk-w"+(pulse?" pulse-sol":"")} onClick={()=>setActivePanel("solver")} style={{"--c":sol?GRN:"#8d9a5b",border:"1px solid #38412a",padding:"12px 14px",cursor:"pointer",display:"flex",flexDirection:"column",gap:12,userSelect:"none",WebkitTapHighlightColor:"transparent"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>
-                <span><b style={{color:GRN,fontWeight:600}}>01</b> // SOLUZIONE</span>
+                <span><b style={{color:GRN,fontWeight:600}}>01</b> {t("// SOLUZIONE")}</span>
                 <span style={{color:"#dccfa6",fontSize:15,fontFamily:"'Share Tech Mono',monospace"}}>{dist} M</span>
               </div>
               {sol?(
@@ -2077,12 +2098,12 @@ export default function App(){
                       <circle cx={Math.max(-40,Math.min(40,-sol.windMoa*10))} cy="30" r="2" fill={CYN} stroke="none"/>
                     </svg>
                     <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",gap:2,whiteSpace:"nowrap"}}>
-                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>ALZO</div>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>{t("ALZO")}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:6}}>
                         <span key={`drop-${tgtIdx}`} className="orb num-pop" style={{fontSize:44,lineHeight:1,color:sol.dropMoa>=0?GRN:AMB}}>{signU(sol.dropMoa)}</span>
                         <span style={{fontSize:14,fontWeight:700,letterSpacing:".1em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit} ↑</span>
                       </div>
-                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginTop:6,fontFamily:"'Barlow Condensed',sans-serif"}}>CORREZIONE VENTO</div>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginTop:6,fontFamily:"'Barlow Condensed',sans-serif"}}>{t("CORREZIONE VENTO")}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:6}}>
                         <span key={`wind-${tgtIdx}`} className="orb num-pop" style={{fontSize:28,lineHeight:1,color:CYN}}>{signW(sol.windMoa)}</span>
                         <span style={{fontSize:14,fontWeight:700,letterSpacing:".1em",color:"#dccfa6",fontFamily:"'Barlow Condensed',sans-serif"}}>{unit}</span>
@@ -2090,15 +2111,15 @@ export default function App(){
                     </div>
                   </div>
                   <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8}}>
-                    {[["TOF",sol.tofMs,"MS"],["VEL",sol.velMs??"—","M/S"],["ENERGIA",U.en(sol.eneJ,units),U.enL(units)]].map(([l,v,u])=>(
+                    {[["TOF",sol.tofMs,"MS"],["VEL",sol.velMs??"—","M/S"],[t("ENERGIA"),U.en(sol.eneJ,units),U.enL(units)]].map(([l,v,u])=>(
                       <div key={l} style={{borderTop:"1px solid #4a5535",paddingTop:4}}>
                         <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>{l}</div>
                         <div style={{fontSize:18,fontFamily:"'Share Tech Mono',monospace",color:"#dccfa6"}}>{v}<span style={{fontSize:11,color:"#9aa07a"}}> {u}</span></div>
                       </div>
                     ))}
                     <div style={{borderTop:`1px solid ${sol.supersonic?"#4a5535":AMB}`,paddingTop:4}}>
-                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:sol.supersonic?"#9aa07a":AMB,fontFamily:"'Barlow Condensed',sans-serif"}}>STATO</div>
-                      <div style={{fontSize:15,paddingTop:2,fontFamily:"'Share Tech Mono',monospace",color:sol.supersonic?GRN:AMB}}>{sol.supersonic?"SUPERS.":"SUBSON."}</div>
+                      <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:sol.supersonic?"#9aa07a":AMB,fontFamily:"'Barlow Condensed',sans-serif"}}>{t("STATO")}</div>
+                      <div style={{fontSize:15,paddingTop:2,fontFamily:"'Share Tech Mono',monospace",color:sol.supersonic?GRN:AMB}}>{sol.supersonic?t("SUPERS."):"SUBSON."}</div>
                     </div>
                   </div>
                   <div style={{display:"flex",justifyContent:"flex-end"}}>
@@ -2117,7 +2138,7 @@ export default function App(){
           <div className="widget-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
 
             {/* WIDGET BERSAGLIO */}
-            <Widget label="BERSAGLIO" color={stageActive?AMB:stagePending?CYN:gara?PRP:AMB}
+            <Widget label={t("BERSAGLIO")} color={stageActive?AMB:stagePending?CYN:gara?PRP:AMB}
               onClick={()=>setActivePanel("stage")} active={stageActive||stagePending||!!gara}
               badge={stageActive?`${tgtIdx+1}/${currentStage?.targets.length}`:stagePending?"RDY":gara?`G${gara.currentIdx+1}/${gara.stages.length}`:null}>
               {stageActive&&curTarget?(
@@ -2131,7 +2152,7 @@ export default function App(){
                       {Math.abs(curSol.windMoa)>0.2&&<div style={{fontSize:9,color:CYN}}>{signW(curSol.windMoa)}</div>}
                     </>
                   )}
-                  <div style={{fontSize:11,color:"rgba(240,180,41,.6)",marginTop:4}}>{curTarget.pos}</div>
+                  <div style={{fontSize:11,color:"rgba(240,180,41,.6)",marginTop:4}}>{t(curTarget.pos)}</div>
                   <ShotDots total={curTarget.shots} remaining={shotsLeft}/>
                 </div>
               ):stagePending&&currentStage?(
@@ -2147,13 +2168,13 @@ export default function App(){
                       </div>
                     ))}
                   </div>
-                  <div style={{fontSize:10,color:CYN,marginTop:4}}>"via" per iniziare</div>
+                  <div style={{fontSize:10,color:CYN,marginTop:4}}>{t("\"via\" per iniziare")}</div>
                 </div>
               ):(
                 <div style={{textAlign:"center",paddingTop:6}}>
                   {gara?(
                     <>
-                      <div className="orb" style={{fontSize:11,color:PRP,lineHeight:1.2}}>GARA</div>
+                      <div className="orb" style={{fontSize:11,color:PRP,lineHeight:1.2}}>{t("GARA")}</div>
                       <div className="orb" style={{fontSize:18,color:PRP,lineHeight:1.1}}>{gara.currentIdx+1}/{gara.stages.length}</div>
                       <div style={{fontSize:10,color:"rgba(185,160,212,.5)",marginTop:3,lineHeight:1.4,maxWidth:80,margin:"3px auto 0"}}>
                         {gara.stages[gara.currentIdx]?.name?.slice(0,20)}
@@ -2165,7 +2186,7 @@ export default function App(){
                   ):(
                     <>
                       <div style={{fontSize:22,color:grna(.1)}}>⊙</div>
-                      <div style={{fontSize:9,color:grna(.25),marginTop:6}}>TAP PER<br/>STAGE</div>
+                      <div style={{fontSize:9,color:grna(.25),marginTop:6}}>{t("TAP PER")}<br/>STAGE</div>
                     </>
                   )}
                 </div>
@@ -2173,7 +2194,7 @@ export default function App(){
             </Widget>
 
             {/* WIDGET VENTO */}
-            <Widget label="VENTO" color={CYN} onClick={()=>setActivePanel("wind")} active={bleConnected}
+            <Widget label={t("VENTO")} color={CYN} onClick={()=>setActivePanel("wind")} active={bleConnected}
               badge={bleConnected?"◉":null}>
               <div style={{textAlign:"center",paddingTop:6}}>
                 <div className="orb" style={{fontSize:28,color:CYN,lineHeight:1}}>{wx.wind.toFixed(1)}</div>
@@ -2207,7 +2228,7 @@ export default function App(){
                       fontSize:22,color:timerColor,lineHeight:1,
                       animation:timerLeft!=null&&timerLeft<=10?"timerWarn .5s ease-in-out infinite":"none",
                     }}>{fmtTime(timerLeft??timerSecs)}</div>
-                    {timerRunning&&<div style={{fontSize:10,color:timerColor,marginTop:3,animation:"bleBlip 1s infinite"}}>IN CORSO</div>}
+                    {timerRunning&&<div style={{fontSize:10,color:timerColor,marginTop:3,animation:"bleBlip 1s infinite"}}>{t("IN CORSO")}</div>}
                     {!timerRunning&&timerLeft===null&&<div style={{fontSize:10,color:grna(.3),marginTop:3}}>{timerSecs}s</div>}
                   </div>
                 </div>
@@ -2239,20 +2260,20 @@ export default function App(){
                     <div style={{width:"100%",paddingTop:4,paddingBottom:2}}>
                       {nPts===0?(
                         <div style={{textAlign:"center",color:"rgba(185,160,212,.35)",fontSize:9,padding:"6px 0"}}>
-                          Nessun punto misurato<br/>
-                          <span style={{fontSize:10,opacity:.7}}>Apri per inserire dati reali</span>
+                          {t("Nessun punto misurato")}<br/>
+                          <span style={{fontSize:10,opacity:.7}}>{t("Apri per inserire dati reali")}</span>
                         </div>
                       ):(
                         <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:4}}>
                           <div style={{textAlign:"center"}}>
                             <div className="orb" style={{fontSize:16,color:PRP}}>{nPts}</div>
-                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>PUNTI</div>
+                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>{t("PUNTI")}</div>
                           </div>
                           <div style={{textAlign:"center"}}>
                             <div className="orb" style={{fontSize:16,color:meanDelta!=null&&Math.abs(meanDelta)>0.3?AMB:PRP}}>
                               {meanDelta!=null?(meanDelta>=0?"+":"")+meanDelta.toFixed(2):"—"}
                             </div>
-                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>Δ MEDIO {unit==="MOA"?"MOA":"mrad"}</div>
+                            <div style={{fontSize:10,color:"rgba(185,160,212,.45)"}}>{t("Δ MEDIO")} {unit==="MOA"?"MOA":"mrad"}</div>
                           </div>
                           <div style={{textAlign:"center"}}>
                             <div className="orb" style={{fontSize:16,color:hasTruing?PRP:"rgba(185,160,212,.3)"}}>
@@ -2291,15 +2312,15 @@ export default function App(){
           {/* DISTANZA BERSAGLIO — tastierino numerico + step */}
           <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px 12px",marginBottom:8,display:"flex",flexDirection:"column",gap:8}}>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif"}}>
-              <span>DISTANZA BERSAGLIO</span><span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>TAP = TASTIERINO</span>
+              <span>{t("DISTANZA BERSAGLIO")}</span><span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>{t("TAP = TASTIERINO")}</span>
             </div>
             <div style={{display:"flex",gap:6,alignItems:"center"}}>
               {[-25,-5].map(d=>(
-                <button key={d} aria-label={`${d} metri`} onClick={()=>commitDist(dist+d)}
+                <button key={d} aria-label={t("{0} metri", d)} onClick={()=>commitDist(dist+d)}
                   style={{width:44,height:52,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:14,cursor:"pointer"}}>{d}</button>
               ))}
               <label style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"#232a18",display:"flex",alignItems:"center",justifyContent:"center",gap:6,minWidth:0}}>
-                <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label="Distanza in metri"
+                <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={t("Distanza in metri")}
                   value={distDraft??String(dist)}
                   onFocus={e=>{setDistDraft("");e.target.select&&e.target.select()}}
                   onChange={e=>setDistDraft(e.target.value.replace(/\D/g,"").slice(0,4))}
@@ -2309,12 +2330,12 @@ export default function App(){
                 <span style={{fontSize:16,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>M</span>
               </label>
               {[5,25].map(d=>(
-                <button key={d} aria-label={`+${d} metri`} onClick={()=>commitDist(dist+d)}
+                <button key={d} aria-label={t("+{0} metri", d)} onClick={()=>commitDist(dist+d)}
                   style={{width:44,height:52,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:14,cursor:"pointer"}}>+{d}</button>
               ))}
             </div>
             <div style={{display:"flex",gap:6,alignItems:"center"}}>
-              <span style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginRight:2,fontFamily:"'Barlow Condensed',sans-serif"}}>RECENTI</span>
+              <span style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",marginRight:2,fontFamily:"'Barlow Condensed',sans-serif"}}>{t("RECENTI")}</span>
               {recentD.map(d=>(
                 <button key={d} onClick={()=>commitDist(d)}
                   style={{height:44,flex:1,border:`1px solid ${d===dist?GRN:"#38412a"}`,background:"transparent",color:d===dist?GRN:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:15,cursor:"pointer",minWidth:0}}>{d}</button>
@@ -2324,7 +2345,7 @@ export default function App(){
 
           {stageActive&&(
             <button className="btn-prim amb" style={{width:"100%",fontSize:14,padding:"16px",letterSpacing:".2em"}}
-              onClick={advanceTarget}>▶ AVANZA</button>
+              onClick={advanceTarget}>{t("▶ AVANZA")}</button>
           )}
         </>
       )}
@@ -2333,7 +2354,7 @@ export default function App(){
       {mainTab==="home"&&activePanel==="solver"&&(
         <>
           <div className="card">
-            <div className="lbl">DISTANZA</div>
+            <div className="lbl">{t("DISTANZA")}</div>
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
               <NumInput className="vg-in" value={dist} min={10} max={2500}
                 onChange={e=>setDist(+e.target.value)}
@@ -2350,7 +2371,7 @@ export default function App(){
             <>
               <div className={pulse?"pulse-sol":""} style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:8}}>
                 <div className="card" style={{borderColor:grna(.3)}}>
-                  <div className="lbl">ALZO</div>
+                  <div className="lbl">{t("ALZO")}</div>
                   <div className="orb" style={{fontSize:34,color:sol.dropMoa>=0?T.grn:AMB,lineHeight:1}}>{signU(sol.dropMoa)}</div>
                   <div style={{fontSize:9,color:grna(.35),marginTop:2}}>{unitLbl}</div>
                   <div style={{fontSize:9,color:grna(.25),marginTop:4}}>
@@ -2358,17 +2379,17 @@ export default function App(){
                   </div>
                 </div>
                 <div className="card" style={{borderColor:"rgba(143,184,196,.25)"}}>
-                  <div className="lbl">CORREZIONE VENTO</div>
+                  <div className="lbl">{t("CORREZIONE VENTO")}</div>
                   <div className="orb" style={{fontSize:34,color:Math.abs(sol.windMoa)>1.5?AMB:T.grn,lineHeight:1}}>{signW(sol.windMoa)}</div>
                   <div style={{fontSize:9,color:grna(.35),marginTop:2}}>{unitLbl}</div>
-                  <div style={{fontSize:9,color:"rgba(143,184,196,.45)",marginTop:4}}>{wx.wind}m/s da {wx.windAngle}°</div>
+                  <div style={{fontSize:9,color:"rgba(143,184,196,.45)",marginTop:4}}>{wx.wind}{t("m/s da")} {wx.windAngle}°</div>
                 </div>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:6,marginBottom:8}}>
                 {[
                   ["TOF",sol.tofMs,"ms",T.grn],
                   ["VEL",U.vel(sol.velMs,units),U.velL(units),sol.supersonic?T.grn:AMB],
-                  ["ENERGIA",U.en(sol.eneJ,units),U.enL(units),T.grn],
+                  [t("ENERGIA"),U.en(sol.eneJ,units),U.enL(units),T.grn],
                   ["SPIN",signU(sol.sdMoa,unit==="MOA"?2:3),unitLbl,grna(.5)],
                 ].map(([l,v,u,c])=>(
                   <div key={l} style={{background:grna(.025),border:`1px solid grna(.08)`,padding:"8px 4px",textAlign:"center",borderRadius:2}}>
@@ -2380,7 +2401,7 @@ export default function App(){
               </div>
               {!sol.supersonic&&(
                 <div style={{padding:"8px 10px",background:"rgba(240,180,41,.05)",border:"1px solid rgba(240,180,41,.2)",fontSize:9,color:AMB,marginBottom:8}}>
-                  ⚠ SUBSONICO A {dist}m
+                  {t("⚠ SUBSONICO A")} {dist}m
                 </div>
               )}
             </>
@@ -2391,7 +2412,7 @@ export default function App(){
             <div className="lbl" style={{marginBottom:6}}>RANGE CARD — {unitLbl}</div>
             <div style={{display:"grid",gridTemplateColumns:"44px 1fr 1fr 44px 36px",gap:4,padding:"3px 6px",
               background:grna(.04),borderRadius:2,marginBottom:4}}>
-              {["DIST","ALZO","VENTO","TOF","VEL"].map(h=>(
+              {["DIST",t("ALZO"),t("VENTO"),"TOF","VEL"].map(h=>(
                 <div key={h} style={{fontSize:10,color:grna(.38),letterSpacing:".06em"}}>{h}</div>
               ))}
             </div>
@@ -2415,29 +2436,29 @@ export default function App(){
       {mainTab==="home"&&activePanel==="wind"&&(
         <>
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>VENTO · trascina la freccia</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("VENTO · trascina la freccia")}</div>
             <div style={{display:"flex",flexDirection:"column",gap:8,alignItems:"center"}}>
               <WindRose angle={wx.windAngle} setAngle={a=>setWx(w=>({...w,windAngle:a}))}/>
               <div className="orb" style={{fontSize:16,color:CYN}}>
-                DA {WIND_DIRS.find(d=>d.a===wx.windAngle)?.l??`${wx.windAngle}°`}
+                {t("DA")} {WIND_DIRS.find(d=>d.a===wx.windAngle)?.l??`${wx.windAngle}°`}
               </div>
               <div style={{display:"flex",gap:8,alignItems:"center",width:"100%"}}>
-                <button className="btn-out" aria-label="Meno vento" style={{width:52,height:48,fontSize:20}}
+                <button className="btn-out" aria-label={t("Meno vento")} style={{width:52,height:48,fontSize:20}}
                   onClick={()=>setWx(w=>({...w,wind:Math.max(0,+(w.wind-.5).toFixed(1))}))}>−</button>
-                <NumInput className="vg-in" aria-label="Vento in metri al secondo" step={.1} value={wx.wind}
+                <NumInput className="vg-in" aria-label={t("Vento in metri al secondo")} step={.1} value={wx.wind}
                   style={{flex:1,minWidth:0,height:48,textAlign:"center",fontSize:24,color:CYN}}
                   onChange={e=>setWx(w=>({...w,wind:Math.max(0,+e.target.value)}))}/>
                 <span style={{fontSize:11,color:"rgba(143,184,196,.7)"}}>m/s</span>
-                <button className="btn-out" aria-label="Più vento" style={{width:52,height:48,fontSize:20}}
+                <button className="btn-out" aria-label={t("Più vento")} style={{width:52,height:48,fontSize:20}}
                   onClick={()=>setWx(w=>({...w,wind:+(w.wind+.5).toFixed(1)}))}>+</button>
               </div>
               <div style={{display:"flex",gap:8,alignItems:"center",width:"100%"}}>
                 <span className="lbl" style={{marginBottom:0}}>TEMP {U.tempL(units)}</span>
-                <NumInput className="vg-in" aria-label="Temperatura" step={1} value={U.temp(wx.temp,units)}
+                <NumInput className="vg-in" aria-label={t("Temperatura")} step={1} value={U.temp(wx.temp,units)}
                   style={{width:76,height:48,textAlign:"center",fontSize:18}}
                   onChange={e=>setTempManual(U.toC(+e.target.value,units))}/>
                 <button className="btn-out" style={{flex:1,minWidth:0,height:48,fontSize:11}} disabled={meteo.busy}
-                  onClick={fetchMeteo}>{meteo.busy?"ATTENDO...":"◎ METEO DA POSIZIONE"}</button>
+                  onClick={fetchMeteo}>{meteo.busy?t("ATTENDO..."):t("◎ METEO DA POSIZIONE")}</button>
               </div>
               {meteo.msg&&<div style={{fontSize:10,color:meteo.err?AMB:grna(.6),textAlign:"center",lineHeight:1.5}}>{meteo.msg}</div>}
             </div>
@@ -2479,23 +2500,23 @@ export default function App(){
               <div>
                 <div style={{fontSize:bleConnected?10:9,color:bleConnected?CYN:RED,fontFamily:"'Share Tech Mono',monospace",
                   animation:bleConnected?"bleBlip 2s infinite":"none"}}>
-                  {bleConnected?`◉ ${bleName||"Calypso"}  — ${rawLog?"NESSUN DATO VENTO, inseriscilo a mano":"LIVE"}`:"○ NON CONNESSO"}
+                  {bleConnected?`◉ ${bleName||"Calypso"}  — ${rawLog?t("NESSUN DATO VENTO, inseriscilo a mano"):"LIVE"}`:t("○ NON CONNESSO")}
                 </div>
-                {bleConnected&&<div style={{fontSize:10,color:"rgba(143,184,196,.5)",marginTop:2}}>tocca per disconnettere</div>}
+                {bleConnected&&<div style={{fontSize:10,color:"rgba(143,184,196,.5)",marginTop:2}}>{t("tocca per disconnettere")}</div>}
               </div>
               {!bleConnected&&(
                 <button className="btn-prim" style={{fontSize:11,padding:"12px 28px",letterSpacing:".15em"}}
-                  onClick={connectCalypso}>CONNETTI</button>
+                  onClick={connectCalypso}>{t("CONNETTI")}</button>
               )}
             </div>
             {bleError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{bleError}</div>}
             {rawLog&&<CalypsoRawLog lines={rawLog} onMark={()=>pushRaw("--- SEGNO ---")} onClear={()=>setRawLog([])}/>}
           </div>
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>VISORE (BLUETOOTH)</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("VISORE (BLUETOOTH)")}</div>
             <div style={{display:"flex",gap:8,alignItems:"center"}}>
               <button className="btn-prim" style={{fontSize:11,padding:"10px 20px",flex:1}} onClick={toggleVisor}>
-                {visorOn?"DISCONNETTI":"CONNETTI"}
+                {visorOn?t("DISCONNETTI"):t("CONNETTI")}
               </button>
               <span style={{fontSize:10,color:visorOn?CYN:RED,fontFamily:"'Share Tech Mono',monospace"}}>
                 {visorOn?`◉ LIVE${visorBat!=null?` · ${visorBat}%`:""}`:"○ OFF"}
@@ -2504,10 +2525,10 @@ export default function App(){
             {visorError&&<div style={{fontSize:11,color:AMB,marginTop:10}}>{visorError}</div>}
           </div>
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>ATMOSFERA</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("ATMOSFERA")}</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
               {[
-                [`QUOTA (${U.altL(units)})`,"alt",U.alt(wx.alt,units),10],
+                [t("QUOTA ({0})", U.altL(units)),"alt",U.alt(wx.alt,units),10],
               ].map(([l,k,v,step])=>(
                 <div key={k}>
                   <div className="lbl">{l}</div>
@@ -2520,11 +2541,11 @@ export default function App(){
               ))}
             </div>
             <div style={{fontSize:10,color:grna(.5),marginTop:8}}>
-              {wx.pressureHpa?`Pressione ${wx.pressureHpa} hPa · umidità ${wx.humidity??50}% (da meteo)`:"Pressione calcolata dalla quota"}
+              {wx.pressureHpa?t("Pressione {0} hPa · umidità {1}% (da meteo)", wx.pressureHpa, wx.humidity??50):t("Pressione calcolata dalla quota")}
             </div>
           </div>
           <div className="card">
-            <div className="lbl" style={{marginBottom:6}}>MV CRONOGRAFO</div>
+            <div className="lbl" style={{marginBottom:6}}>{t("MV CRONOGRAFO")}</div>
             <MVPanel mvList={mvList} onAdd={v=>setMvList(l=>[...l,v])} onRemove={i=>setMvList(l=>l.filter((_,j)=>j!==i))}
               onApply={avg=>{setWx(w=>({...w,mv:+avg.toFixed(1)}));speak(`MV ${avg.toFixed(1)}`)}}
               appliedMv={wx.mv}/>
@@ -2543,12 +2564,12 @@ export default function App(){
               background:garaActive?"rgba(185,160,212,.06)":"rgba(185,160,212,.02)"}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                 <div>
-                  <div className="lbl" style={{color:PRP}}>GARA {garaActive?"IN CORSO":"CARICATA"}</div>
+                  <div className="lbl" style={{color:PRP}}>{t("GARA")} {garaActive?t("IN CORSO"):t("CARICATA")}</div>
                   <div style={{fontSize:11,color:PRP,fontFamily:"'Saira Stencil One',sans-serif",
                     overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:200}}>{gara.name}</div>
                 </div>
                 <span style={{color:RED,fontSize:20,cursor:"pointer",padding:"0 6px"}}
-                  onClick={()=>{garaRef.current=null;setGara(null);setGaraActive(false);speak("Gara annullata")}}>×</span>
+                  onClick={()=>{garaRef.current=null;setGara(null);setGaraActive(false);speak(t("Gara annullata"))}}>×</span>
               </div>
               {/* Progressione stage nella gara */}
               <div style={{display:"flex",gap:4,flexWrap:"wrap",marginBottom:10}}>
@@ -2565,7 +2586,7 @@ export default function App(){
               <div style={{display:"flex",gap:8}}>
                 {!garaActive&&(
                   <button className="btn-prim prp" style={{flex:1,fontSize:10}}
-                    onClick={()=>startGara(gara)}>▶ AVVIA GARA</button>
+                    onClick={()=>startGara(gara)}>{t("▶ AVVIA GARA")}</button>
                 )}
                 {gara.currentIdx<gara.stages.length&&!stageActive&&(
                   <button className="btn-prim prp" style={{flex:1,fontSize:10}}
@@ -2577,14 +2598,14 @@ export default function App(){
                   onClick={()=>{
                     const imported=stages.filter(s=>s.id>5)
                     if(imported.length>1){
-                      const ng={id:Date.now(),name:"Gara custom",stages:imported,currentIdx:0}
+                      const ng={id:Date.now(),name:t("Gara custom"),stages:imported,currentIdx:0}
                       garaRef.current=ng;setGara(ng);setGaraActive(false)
-                      speak(`Gara aggiornata: ${imported.length} stage`)
+                      speak(t("Gara aggiornata: {0} stage", imported.length))
                     }
-                  }}>RICOSTRUISCI</button>
+                  }}>{t("RICOSTRUISCI")}</button>
               </div>
               <div style={{fontSize:10,color:"rgba(185,160,212,.4)",marginTop:8,lineHeight:1.7}}>
-                Voce: "Vega avvia gara" · "Vega next" · "Vega stato gara" · "Vega annulla gara"
+                {t("Voce: \"Vega avvia gara\" · \"Vega next\" · \"Vega stato gara\" · \"Vega annulla gara\"")}
               </div>
             </div>
           )}
@@ -2592,32 +2613,32 @@ export default function App(){
           {/* Crea gara manuale dagli stage importati */}
           {!gara&&stages.filter(s=>s.id>5).length>=2&&(
             <div className="card" style={{border:"1px dashed rgba(185,160,212,.3)",background:"rgba(185,160,212,.02)"}}>
-              <div className="lbl" style={{color:PRP,marginBottom:6}}>CREA GARA</div>
+              <div className="lbl" style={{color:PRP,marginBottom:6}}>{t("CREA GARA")}</div>
               <div style={{fontSize:9,color:"rgba(185,160,212,.6)",marginBottom:8}}>
-                {stages.filter(s=>s.id>5).length} stage importati disponibili
+                {stages.filter(s=>s.id>5).length} {t("stage importati disponibili")}
               </div>
               <button className="btn-prim prp" style={{width:"100%",fontSize:10}}
                 onClick={()=>{
                   const imported=stages.filter(s=>s.id>5)
-                  const ng={id:Date.now(),name:"Gara",stages:imported,currentIdx:0}
+                  const ng={id:Date.now(),name:t("Gara"),stages:imported,currentIdx:0}
                   garaRef.current=ng;setGara(ng);setGaraActive(false)
-                  speak(`Gara creata: ${imported.length} stage`)
-                }}>RAGGRUPPA IN GARA</button>
+                  speak(t("Gara creata: {0} stage", imported.length))
+                }}>{t("RAGGRUPPA IN GARA")}</button>
             </div>
           )}
 
           {/* ═══ CREA STAGE — distanze scelte da te ═══ */}
           <div className="brk-w" style={{"--c":AMB,border:"1px solid #38412a",padding:"12px 12px 14px",marginBottom:8,display:"flex",flexDirection:"column",gap:10}}>
             <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif",display:"flex",justifyContent:"space-between"}}>
-              <span><b style={{color:AMB,fontWeight:600}}>CREA STAGE</b></span>
-              <span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>{bRows.length} BERSAGLI · {bRows.reduce((a,r)=>a+r.shots,0)} COLPI</span>
+              <span><b style={{color:AMB,fontWeight:600}}>{t("CREA STAGE")}</b></span>
+              <span style={{fontSize:11,fontFamily:"'Share Tech Mono',monospace"}}>{bRows.length} {t("BERSAGLI ·")} {bRows.reduce((a,r)=>a+r.shots,0)} {t("COLPI")}</span>
             </div>
             <div style={{display:"flex",gap:8}}>
-              <input value={bName} onChange={e=>setBName(e.target.value)} placeholder="Nome stage (facoltativo)" aria-label="Nome stage"
+              <input value={bName} onChange={e=>setBName(e.target.value)} placeholder={t("Nome stage (facoltativo)")} aria-label={t("Nome stage")}
                 style={{flex:1,minWidth:0,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",padding:"0 10px",fontFamily:"'Share Tech Mono',monospace",fontSize:14,outline:0}}/>
               <label style={{width:96,height:44,border:"1px solid #4a5535",display:"flex",alignItems:"center",gap:4,padding:"0 8px",flexShrink:0}}>
                 <span style={{fontSize:11,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>PAR</span>
-                <input type="text" inputMode="numeric" value={bPar} aria-label="Tempo in secondi"
+                <input type="text" inputMode="numeric" value={bPar} aria-label={t("Tempo in secondi")}
                   onChange={e=>setBPar(e.target.value.replace(/\D/g,"").slice(0,3))}
                   style={{width:36,border:0,background:"transparent",outline:0,color:AMB,textAlign:"right",fontFamily:"'Share Tech Mono',monospace",fontSize:16,padding:0}}/>
                 <span style={{fontSize:11,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>S</span>
@@ -2628,42 +2649,42 @@ export default function App(){
                 <div style={{display:"flex",gap:6,alignItems:"center"}}>
                   <span style={{fontSize:22,color:AMB,width:34,fontFamily:"'Saira Stencil One',sans-serif"}}>T{i+1}</span>
                   <label style={{flex:1,height:44,border:`1px solid ${GRN}`,background:"#232a18",display:"flex",alignItems:"center",justifyContent:"center",gap:4,minWidth:0}}>
-                    <input type="text" inputMode="numeric" value={r.dist} aria-label={`Distanza T${i+1}`}
+                    <input type="text" inputMode="numeric" value={r.dist} aria-label={t("Distanza T{0}", i+1)}
                       onFocus={e=>e.target.select&&e.target.select()}
                       onChange={e=>{const v=e.target.value.replace(/\D/g,"").slice(0,4);setBRows(rs=>rs.map(x=>x.id===r.id?{...x,dist:v}:x))}}
                       style={{width:64,border:0,background:"transparent",outline:0,textAlign:"right",fontFamily:"'Saira Stencil One',sans-serif",fontSize:24,color:GRN,padding:0}}/>
                     <span style={{fontSize:14,color:"#9aa07a",fontFamily:"'Share Tech Mono',monospace"}}>M</span>
                   </label>
-                  <button aria-label="Meno colpi" onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.max(1,x.shots-1)}:x))}
+                  <button aria-label={t("Meno colpi")} onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.max(1,x.shots-1)}:x))}
                     style={{width:44,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontSize:18,cursor:"pointer"}}>−</button>
                   <span style={{width:34,textAlign:"center",fontSize:15,color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace"}}>{r.shots}C</span>
-                  <button aria-label="Più colpi" onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.min(9,x.shots+1)}:x))}
+                  <button aria-label={t("Più colpi")} onClick={()=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,shots:Math.min(9,x.shots+1)}:x))}
                     style={{width:44,height:44,border:"1px solid #4a5535",background:"transparent",color:"#dccfa6",fontSize:18,cursor:"pointer"}}>+</button>
                 </div>
                 <div style={{display:"flex",gap:6}}>
-                  <select value={r.pos} aria-label={`Posizione T${i+1}`} onChange={e=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,pos:e.target.value}:x))}
+                  <select value={r.pos} aria-label={t("Posizione T{0}", i+1)} onChange={e=>setBRows(rs=>rs.map(x=>x.id===r.id?{...x,pos:e.target.value}:x))}
                     style={{flex:1,height:40,border:"1px solid #38412a",background:"#1a1f13",color:"#dccfa6",fontFamily:"'Share Tech Mono',monospace",fontSize:13,padding:"0 6px"}}>
-                    {["Prono","In ginocchio","Seduto","In piedi","Barricata SX","Barricata DX"].map(o=><option key={o} value={o}>{o}</option>)}
+                    {["Prono","In ginocchio","Seduto","In piedi","Barricata SX","Barricata DX"].map(o=><option key={o} value={o}>{t(o)}</option>)}
                   </select>
-                  <button aria-label="Rimuovi bersaglio" disabled={bRows.length<2} onClick={()=>setBRows(rs=>rs.filter(x=>x.id!==r.id))}
+                  <button aria-label={t("Rimuovi bersaglio")} disabled={bRows.length<2} onClick={()=>setBRows(rs=>rs.filter(x=>x.id!==r.id))}
                     style={{width:44,height:40,border:`1px solid ${RED}`,background:"transparent",color:RED,fontSize:16,cursor:"pointer",opacity:bRows.length<2?.3:1}}>×</button>
                 </div>
               </div>
             ))}
             <button onClick={()=>setBRows(rs=>{const l=rs[rs.length-1];return[...rs,{id:Date.now(),dist:l?+l.dist+25:100,shots:l?l.shots:1,pos:l?l.pos:"Prono"}]})}
-              style={{height:44,border:"1px dashed #4a5535",background:"transparent",color:"#c6d46a",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:14,cursor:"pointer"}}>+ AGGIUNGI BERSAGLIO</button>
+              style={{height:44,border:"1px dashed #4a5535",background:"transparent",color:"#c6d46a",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:14,cursor:"pointer"}}>{t("+ AGGIUNGI BERSAGLIO")}</button>
             <div style={{display:"flex",gap:8}}>
               <button onClick={saveBuiltStage}
-                style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"transparent",color:GRN,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:15,cursor:"pointer"}}>SALVA</button>
+                style={{flex:1,height:52,border:`1px solid ${GRN}`,background:"transparent",color:GRN,fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".18em",fontSize:15,cursor:"pointer"}}>{t("SALVA")}</button>
               <button onClick={()=>{const st=saveBuiltStage();if(st)loadStage(st)}}
-                style={{flex:2,height:52,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",letterSpacing:".14em",fontSize:18,cursor:"pointer"}}>CARICA STAGE</button>
+                style={{flex:2,height:52,border:0,background:AMB,color:"#12150d",fontFamily:"'Saira Stencil One',sans-serif",letterSpacing:".14em",fontSize:18,cursor:"pointer"}}>{t("CARICA STAGE")}</button>
             </div>
           </div>
 
           {/* I TUOI STAGE salvati */}
           {stages.some(x=>x.id>5)&&(
             <div className="brk-w" style={{"--c":"#8d9a5b",border:"1px solid #38412a",padding:"10px 12px",marginBottom:8}}>
-              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif",marginBottom:8}}>I TUOI STAGE — {stages.filter(x=>x.id>5).length}</div>
+              <div style={{fontSize:12,letterSpacing:".18em",fontWeight:600,color:"#9aa07a",fontFamily:"'Barlow Condensed',sans-serif",marginBottom:8}}>{t("I TUOI STAGE —")} {stages.filter(x=>x.id>5).length}</div>
               {stages.filter(x=>x.id>5).map(x=>(
                 <div key={x.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,padding:"8px 10px",marginBottom:5,
                   border:`1px solid ${currentStage?.id===x.id?"rgba(240,180,41,.5)":"#38412a"}`}}>
@@ -2672,20 +2693,20 @@ export default function App(){
                     <div style={{fontSize:11,color:"#9aa07a",marginTop:2,fontFamily:"'Share Tech Mono',monospace"}}>{x.targets.map(t=>t.dist).join(" · ")} M</div>
                   </div>
                   <label style={{width:64,height:44,border:"1px solid #4a5535",display:"flex",alignItems:"center",gap:2,padding:"0 6px",flexShrink:0}}>
-                    <NumInput aria-label={`Timer di ${x.name} in secondi`} value={x.par}
+                    <NumInput aria-label={t("Timer di {0} in secondi", x.name)} value={x.par}
                       onChange={e=>setStagePar(x.id,e.target.value)}
                       style={{width:38,border:0,background:"transparent",outline:0,color:AMB,textAlign:"right",fontFamily:"'Share Tech Mono',monospace",fontSize:16,padding:0}}/>
                     <span style={{fontSize:11,color:"#9aa07a"}}>S</span>
                   </label>
-                  <button aria-label="Elimina stage" onClick={()=>setStages(prev=>prev.filter(y=>y.id!==x.id))}
+                  <button aria-label={t("Elimina stage")} onClick={()=>setStages(prev=>prev.filter(y=>y.id!==x.id))}
                     style={{width:44,height:44,border:`1px solid ${RED}`,background:"transparent",color:RED,fontSize:16,cursor:"pointer",flexShrink:0}}>×</button>
-                  <button onClick={()=>loadStage(x)} style={{height:44,padding:"0 14px",border:0,background:GRN,color:"#12150d",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>CARICA</button>
+                  <button onClick={()=>loadStage(x)} style={{height:44,padding:"0 14px",border:0,background:GRN,color:"#12150d",fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:14,cursor:"pointer",flexShrink:0}}>{t("CARICA")}</button>
                 </div>
               ))}
             </div>
           )}
           {!IS_NATIVE&&(<div className="card">
-            <div className="lbl" style={{marginBottom:8}}>IMPORTA STAGE</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("IMPORTA STAGE")}</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
 
               {/* PDF / TXT */}
@@ -2696,7 +2717,7 @@ export default function App(){
                   onChange={e=>handlePdfFile(e.target.files[0])}/>
                 <div style={{fontSize:24,color:grna(.4)}}>⊕</div>
                 <div style={{fontSize:9,color:grna(.5),lineHeight:1.4}}>
-                  {pdfLoading?"Analisi...":"PDF / TXT"}
+                  {pdfLoading?t("Analisi..."):"PDF / TXT"}
                 </div>
               </label>
 
@@ -2717,7 +2738,7 @@ export default function App(){
                   {camLoading?"◌":"◎"}
                 </div>
                 <div style={{fontSize:9,color:`rgba(143,184,196,${camLoading?.8:.5})`,lineHeight:1.4,zIndex:1}}>
-                  {camLoading?"OCR...":"FOTOCAMERA"}
+                  {camLoading?"OCR...":t("FOTOCAMERA")}
                 </div>
                 {camLoading&&(
                   <div style={{position:"absolute",bottom:0,left:0,height:2,
@@ -2735,7 +2756,7 @@ export default function App(){
               </div>
             )}
             <div style={{fontSize:10,color:grna(.25),marginTop:8,lineHeight:1.7}}>
-              Fotocamera: scatta la photo del foglio stage — OCR estrae automaticamente le distanze.
+              {t("Fotocamera: scatta la photo del foglio stage — OCR estrae automaticamente le distanze.")}
             </div>
           </div>)}
           {stageSols.length>0&&currentStage&&(
@@ -2774,14 +2795,14 @@ export default function App(){
               <span style={{fontSize:10,color:grna(.4)}}>sec</span>
             </div>
             <div style={{display:"flex",gap:8,justifyContent:"center"}}>
-              <button className="btn-prim" style={{fontSize:13,padding:"12px 28px"}} onClick={()=>startTimer(0)}>▶ AVVIA</button>
+              <button className="btn-prim" style={{fontSize:13,padding:"12px 28px"}} onClick={()=>startTimer(0)}>{t("▶ AVVIA")}</button>
               {timerRunning&&<button className="btn-out red" style={{fontSize:13,padding:"12px 18px"}} onClick={stopTimer}>■ STOP</button>}
             </div>
           </div>
 
           {/* Alert personalizzabili */}
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>ALERT TIMER</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("ALERT TIMER")}</div>
             {timerAlerts.map(al=>(
               <div key={al.id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",
                 borderBottom:`1px solid grna(.06)`}}>
@@ -2795,7 +2816,7 @@ export default function App(){
               </div>
             ))}
             <div style={{display:"flex",gap:8,marginTop:10}}>
-              <NumInput className="vg-in" style={{flex:1}} placeholder="secondi (es. 45)"
+              <NumInput className="vg-in" style={{flex:1}} placeholder={t("secondi (es. 45)")}
                 value={newAlertSecs} onChange={e=>setNewAlertSecs(e.target.value)}/>
               <button className="btn-prim" style={{fontSize:9,padding:"8px 14px"}}
                 onClick={()=>{
@@ -2810,27 +2831,27 @@ export default function App(){
             <div className="toggle-wrap" style={{marginTop:12}}
               onClick={()=>setCountdown10(v=>!v)}>
               <div className={`toggle-bg${countdown10?" on":""}`}><div className="toggle-knob"/></div>
-              <span style={{fontSize:10,color:countdown10?T.grn:grna(.35)}}>Bip countdown ultimi 10 secondi</span>
+              <span style={{fontSize:10,color:countdown10?T.grn:grna(.35)}}>{t("Bip countdown ultimi 10 secondi")}</span>
             </div>
             {/* 3 bip allo scadere — sempre attivo */}
             <div style={{fontSize:11,color:grna(.3),marginTop:8,lineHeight:1.8}}>
-              Allo scadere: 3 bip consecutivi + voce "Tempo scaduto"
+              {t("Allo scadere: 3 bip consecutivi + voce \"Tempo scaduto\"")}
             </div>
           </div>
 
           {/* Shot detection */}
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>RILEVAMENTO COLPO AUDIO</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("RILEVAMENTO COLPO AUDIO")}</div>
             <div className="toggle-wrap" style={{marginBottom:10}} onClick={()=>setShotDetect(v=>!v)}>
               <div className={`toggle-bg${shotDetect?" on":""}`}><div className="toggle-knob"/></div>
               <span style={{fontSize:10,color:shotDetect?T.grn:grna(.4)}}>
-                {shotDetect?"ATTIVO":"DISATTIVATO"}
+                {shotDetect?t("ATTIVO"):t("DISATTIVATO")}
               </span>
             </div>
             {shotDetect&&(
               <>
                 <div style={{marginBottom:8}}>
-                  <div className="lbl">SOGLIA ({shotThreshold} dB)</div>
+                  <div className="lbl">{t("SOGLIA (")}{shotThreshold} dB)</div>
                   <input type="range" className="vg-range" min={-60} max={-5} value={shotThreshold}
                     onChange={e=>setShotThreshold(+e.target.value)}/>
                 </div>
@@ -2838,27 +2859,27 @@ export default function App(){
                   <span style={{fontSize:9,color:grna(.4),minWidth:34}}>{audioDb}dB</span>
                   <DbMeter db={audioDb} threshold={shotThreshold}/>
                 </div>
-                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
+                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>{t("⚠ Autorizzazione microfono...")}</div>}
               </>
             )}
           </div>
 
           {/* Bip detection — avvio timer da suono */}
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>RILEVAMENTO BIP AVVIO TIMER</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("RILEVAMENTO BIP AVVIO TIMER")}</div>
             <div style={{fontSize:11,color:grna(.4),marginBottom:8,lineHeight:1.5}}>
-              Avvia il timer automaticamente quando il mic rileva un suono (bip del timer, fischio, colpo). Lo stage deve essere caricato e in attesa.
+              {t("Avvia il timer automaticamente quando il mic rileva un suono (bip del timer, fischio, colpo). Lo stage deve essere caricato e in attesa.")}
             </div>
             <div className="toggle-wrap" style={{marginBottom:10}} onClick={()=>{setBipDetect(v=>!v);if(!micReady)startMic()}}>
               <div className={`toggle-bg${bipDetect?" on":""}`}><div className="toggle-knob"/></div>
               <span style={{fontSize:10,color:bipDetect?CYN:grna(.4)}}>
-                {bipDetect?"ATTIVO":"DISATTIVATO"}
+                {bipDetect?t("ATTIVO"):t("DISATTIVATO")}
               </span>
             </div>
             {bipDetect&&(
               <>
                 <div style={{marginBottom:8}}>
-                  <div className="lbl">SOGLIA ({bipThreshold} dB)</div>
+                  <div className="lbl">{t("SOGLIA (")}{bipThreshold} dB)</div>
                   <input type="range" className="vg-range" min={-60} max={-5} value={bipThreshold}
                     onChange={e=>setBipThreshold(+e.target.value)}/>
                 </div>
@@ -2866,9 +2887,9 @@ export default function App(){
                   <span style={{fontSize:9,color:grna(.4),minWidth:34}}>{audioDb}dB</span>
                   <DbMeter db={audioDb} threshold={bipThreshold}/>
                 </div>
-                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>⚠ Autorizzazione microfono...</div>}
+                {!micReady&&<div style={{fontSize:11,color:AMB,marginTop:6}}>{t("⚠ Autorizzazione microfono...")}</div>}
                 <div style={{fontSize:11,color:CYN,marginTop:6}}>
-                  ● Carica uno stage → il timer parte al prossimo bip sopra soglia
+                  {t("● Carica uno stage → il timer parte al prossimo bip sopra soglia")}
                 </div>
               </>
             )}
@@ -2876,13 +2897,13 @@ export default function App(){
 
           {/* Microfono voce — reset */}
           <div className="card">
-            <div className="lbl" style={{marginBottom:8}}>MICROFONO VOCALE</div>
+            <div className="lbl" style={{marginBottom:8}}>{t("MICROFONO VOCALE")}</div>
             <div style={{fontSize:11,color:grna(.4),marginBottom:10,lineHeight:1.5}}>
-              Se i comandi vocali non rispondono, usa il pulsante per reinizializzare il riconoscimento senza perdere dati.
+              {t("Se i comandi vocali non rispondono, usa il pulsante per reinizializzare il riconoscimento senza perdere dati.")}
             </div>
             <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:10}}>
-              <div style={{flex:1,fontSize:9,color:grna(.5)}}>Stato: <span style={{color:T.grn}}>{voiceFeed||"idle"}</span></div>
-              <button className="btn-out" style={{fontSize:10,padding:"8px 16px"}} onClick={resetVoice}>⟳ RIPRISTINA MIC</button>
+              <div style={{flex:1,fontSize:9,color:grna(.5)}}>{t("Stato:")} <span style={{color:T.grn}}>{voiceFeed||"idle"}</span></div>
+              <button className="btn-out" style={{fontSize:10,padding:"8px 16px"}} onClick={resetVoice}>{t("⟳ RIPRISTINA MIC")}</button>
             </div>
           </div>
         </>
@@ -2891,7 +2912,7 @@ export default function App(){
       {/* ═══ PANNELLO TRUING ═══ */}
       {mainTab==="home"&&activePanel==="truing"&&(()=>{
         const prof=activeProfile
-        if(!prof)return <div className="card" style={{textAlign:"center",padding:30,color:"rgba(185,160,212,.4)"}}>Nessun profilo attivo</div>
+        if(!prof)return <div className="card" style={{textAlign:"center",padding:30,color:"rgba(185,160,212,.4)"}}>{t("Nessun profilo attivo")}</div>
         const pts=(prof.truingPoints||[]).filter(p=>p.measuredMrad!=null&&p.dist>0)
         // Calcola predicted per ogni punto
         const rows=pts.map(p=>{
@@ -2917,7 +2938,7 @@ export default function App(){
                   <div style={{fontSize:10,color:"rgba(185,160,212,.5)",marginTop:2}}>{prof.name} · {prof.caliber}</div>
                 </div>
                 <div style={{textAlign:"right"}}>
-                  <div style={{fontSize:10,color:"rgba(185,160,212,.4)"}}>DRAG FACTOR ATTIVO</div>
+                  <div style={{fontSize:10,color:"rgba(185,160,212,.4)"}}>{t("DRAG FACTOR ATTIVO")}</div>
                   <div className="orb" style={{fontSize:18,color:prof.useTruing&&prof.customDragFactor!==1?PRP:"rgba(185,160,212,.3)"}}>{(prof.customDragFactor??1).toFixed(4)}</div>
                 </div>
               </div>
@@ -2925,11 +2946,11 @@ export default function App(){
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,marginTop:4}}>
                   {[
                     ["Δ MEDIO",meanDelta>=0?"+"+meanDelta.toFixed(3):meanDelta.toFixed(3),Math.abs(meanDelta)<0.1?T.grn:Math.abs(meanDelta)<0.3?AMB:RED],
-                    ["DRAG F. CALC.",suggestedDf.toFixed(4),PRP],
-                    ["PUNTI",pts.length,T.grn],
+                    [t("DRAG F. CALC."),suggestedDf.toFixed(4),PRP],
+                    [t("PUNTI"),pts.length,T.grn],
                   ].map(([l,v,c])=>(
                     <div key={l} style={{background:"rgba(185,160,212,.04)",border:"1px solid rgba(185,160,212,.1)",padding:"6px 4px",textAlign:"center",borderRadius:4}}>
-                      <div style={{fontSize:10,color:"rgba(185,160,212,.45)",letterSpacing:".1em"}}>{l}</div>
+                      <div style={{fontSize:10,color:"rgba(185,160,212,.45)",letterSpacing:".1em"}}>{t(l)}</div>
                       <div className="orb" style={{fontSize:13,color:c,marginTop:2}}>{v}</div>
                       <div style={{fontSize:10,color:"rgba(185,160,212,.3)"}}>{l==="Δ MEDIO"?unitL:""}</div>
                     </div>
@@ -2940,17 +2961,17 @@ export default function App(){
 
             {/* Tabella punti */}
             <div className="card">
-              <div className="lbl" style={{marginBottom:6}}>PUNTI MISURATI vs PREVISTO</div>
+              <div className="lbl" style={{marginBottom:6}}>{t("PUNTI MISURATI vs PREVISTO")}</div>
               {rows.length===0?(
                 <div style={{textAlign:"center",padding:"20px 0",color:"rgba(185,160,212,.3)",fontSize:9}}>
-                  Nessun punto truing nel profilo.<br/>
-                  <span style={{fontSize:10}}>Aggiungi punti dalla scheda PROFILO → sezione TRUING</span>
+                  {t("Nessun punto truing nel profilo.")}<br/>
+                  <span style={{fontSize:10}}>{t("Aggiungi punti dalla scheda PROFILO → sezione TRUING")}</span>
                 </div>
               ):(
                 <>
                   {/* Header */}
                   <div style={{display:"grid",gridTemplateColumns:"44px 1fr 1fr 1fr 36px",gap:3,marginBottom:4}}>
-                    {["DIST","PREV.","MIS.","Δ",""].map(h=>(
+                    {["DIST",t("PREV."),t("MIS."),"Δ",""].map(h=>(
                       <div key={h} style={{fontSize:10,color:"rgba(185,160,212,.4)",textAlign:"center",letterSpacing:".08em"}}>{h}</div>
                     ))}
                   </div>
@@ -2976,11 +2997,11 @@ export default function App(){
             {/* Azioni */}
             {rows.length>0&&suggestedDf!==1&&(
               <div className="card" style={{background:"rgba(185,160,212,.04)",border:"1px solid rgba(185,160,212,.2)"}}>
-                <div className="lbl" style={{marginBottom:6}}>CALCOLO TRUING</div>
+                <div className="lbl" style={{marginBottom:6}}>{t("CALCOLO TRUING")}</div>
                 <div style={{fontSize:9,color:"rgba(185,160,212,.55)",lineHeight:1.6,marginBottom:10}}>
-                  Basato su {rows.filter(r=>r.pred).length} punti misurati.<br/>
-                  Drag factor calcolato: <span className="orb" style={{color:PRP}}>{suggestedDf.toFixed(4)}</span><br/>
-                  Attuale: <span className="orb" style={{color:"rgba(185,160,212,.5)"}}>{(prof.customDragFactor??1).toFixed(4)}</span>
+                  {t("Basato su")} {rows.filter(r=>r.pred).length} {t("punti misurati.")}<br/>
+                  {t("Drag factor calcolato:")} <span className="orb" style={{color:PRP}}>{suggestedDf.toFixed(4)}</span><br/>
+                  {t("Attuale:")} <span className="orb" style={{color:"rgba(185,160,212,.5)"}}>{(prof.customDragFactor??1).toFixed(4)}</span>
                 </div>
                 <div style={{display:"flex",gap:8}}>
                   <button style={{flex:1,padding:"12px 8px",background:"rgba(185,160,212,.15)",
@@ -2991,8 +3012,8 @@ export default function App(){
                         if(p.id!==prof.id)return p
                         return{...p,customDragFactor:suggestedDf,useTruing:true}
                       }))
-                      speak(`Drag factor applicato: ${suggestedDf.toFixed(3)}`,true)
-                    }}>APPLICA DRAG FACTOR</button>
+                      speak(t("Drag factor applicato: {0}", suggestedDf.toFixed(3)),true)
+                    }}>{t("APPLICA DRAG FACTOR")}</button>
                   {prof.useTruing&&(
                     <button style={{padding:"12px 10px",background:"transparent",
                       border:"1px solid rgba(239,106,82,.3)",color:RED,fontFamily:"'Saira Stencil One',sans-serif",
@@ -3012,19 +3033,19 @@ export default function App(){
       {mainTab==="profiles"&&!activePanel&&(
         <>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-            <div className="lbl">PROFILI FUCILE — max 10</div>
+            <div className="lbl">{t("PROFILI FUCILE — max 10")}</div>
             {profiles.length<10&&(
               <button className="btn-prim prp" style={{fontSize:9,padding:"6px 14px"}}
                 onClick={()=>{
                   setEditingProfile({...PROFILE_TEMPLATE,id:Date.now()})
                   setActivePanel("profile_edit")
-                }}>+ NUOVO</button>
+                }}>{t("+ NUOVO")}</button>
             )}
           </div>
           {profiles.length===0&&(
             <div className="card" style={{textAlign:"center",padding:"30px"}}>
               <div style={{fontSize:30,color:dk?"rgba(198,212,106,.1)":T.textDim,marginBottom:10}}>⊙</div>
-              <div style={{fontSize:10,color:dk?"rgba(198,212,106,.3)":T.textDim}}>Nessun profilo.<br/>Crea il tuo setup fucile.</div>
+              <div style={{fontSize:10,color:dk?"rgba(198,212,106,.3)":T.textDim}}>{t("Nessun profilo.")}<br/>{t("Crea il tuo setup fucile.")}</div>
             </div>
           )}
           {profiles.map(p=>(
@@ -3043,7 +3064,7 @@ export default function App(){
                     {p.scopeName||"—"} · {p.scopePlane} · h={p.scopeHeightCm}cm · {p.reticleType} {p.clickValue}cl
                   </div>
                   <div style={{fontSize:10,color:dk?"rgba(198,212,106,.3)":T.textDim,marginTop:2}}>
-                    Canna: {p.barrelLengthIn}" · Twist: 1:{p.twistDen}
+                    {t("Canna:")} {p.barrelLengthIn}" · Twist: 1:{p.twistDen}
                     {p.mvMs?" · MV:"+p.mvMs+"m/s":""}
                   </div>
                 </div>
@@ -3051,7 +3072,7 @@ export default function App(){
                   <button className="btn-out" style={{fontSize:11,padding:"5px 8px"}}
                     onClick={()=>{setEditingProfile({...p});setActivePanel("profile_edit")}}>✏</button>
                   <button className="btn-prim" style={{fontSize:11,padding:"5px 10px"}}
-                    onClick={()=>applyProfile(p)}>USA</button>
+                    onClick={()=>applyProfile(p)}>{t("USA")}</button>
                 </div>
               </div>
             </div>
@@ -3108,15 +3129,15 @@ export default function App(){
         <>
           {/* ── Nome profilo ── */}
           <div style={{marginBottom:10}}>
-            <div style={LBL}>NOME PROFILO</div>
-            <input style={IN} type="text" placeholder="es. Bergara B14 .22LR" value={ep.name} onChange={set("name")}/>
+            <div style={LBL}>{t("NOME PROFILO")}</div>
+            <input style={IN} type="text" placeholder={t("es. Bergara B14 .22LR")} value={ep.name} onChange={set("name")}/>
           </div>
 
           {/* ── Bullet Data ── */}
           <div style={CARD}>
             <div style={HDR}><span>BULLET DATA</span></div>
             {/* Modello BC */}
-            <div style={LBL}>MODELLO</div>
+            <div style={LBL}>{t("MODELLO")}</div>
             <div style={{display:"flex",gap:8,marginBottom:12}}>
               {["G1","G7","CUSTOM"].map(v=>(
                 <button key={v} onClick={()=>setEditingProfile(p=>({...p,bcModel:v,
@@ -3136,13 +3157,13 @@ export default function App(){
             </div>
             {ep.bcModel==="CUSTOM"&&(
               <div style={{fontSize:9,color:T.textDim,fontFamily:"'Share Tech Mono',monospace",marginTop:-6,marginBottom:12}}>
-                Curva di drag caratteristica .22LR (round-nose, base piatta) — non G1/G7. Il BC va comunque calibrato per questo lotto/profilo (usa il truing).
+                {t("Curva di drag caratteristica .22LR (round-nose, base piatta) — non G1/G7. Il BC va comunque calibrato per questo lotto/profilo (usa il truing).")}
               </div>
             )}
             {/* Grid dati proiettile */}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
-                <div style={LBL}>DIAMETRO</div>
+                <div style={LBL}>{t("DIAMETRO")}</div>
                 <div style={INROW}>
                   <NumInput style={INFIELD} step={.001} placeholder="0.000"
                     value={ep.bulletDiaMm||""} onChange={setN("bulletDiaMm")}/>
@@ -3150,7 +3171,7 @@ export default function App(){
                 </div>
               </div>
               <div>
-                <div style={LBL}>PESO</div>
+                <div style={LBL}>{t("PESO")}</div>
                 <div style={INROW}>
                   <NumInput style={INFIELD} step={.5} placeholder="0.0"
                     value={ep.bulletWeightGr||""} onChange={setN("bulletWeightGr")}/>
@@ -3173,7 +3194,7 @@ export default function App(){
                 </div>
               </div>
               <div style={{gridColumn:"1/-1"}}>
-                <div style={LBL}>LUNGHEZZA</div>
+                <div style={LBL}>{t("LUNGHEZZA")}</div>
                 <div style={INROW}>
                   <NumInput style={INFIELD} step={.001} placeholder="0.000"
                     value={ep.bulletLengthMm||""} onChange={setN("bulletLengthMm")}/>
@@ -3182,7 +3203,7 @@ export default function App(){
               </div>
             </div>
             {/* Munizione catalogo solver */}
-            <div style={{...LBL,marginTop:4}}>MUNIZIONE SOLVER (catalogo)</div>
+            <div style={{...LBL,marginTop:4}}>{t("MUNIZIONE SOLVER (catalogo)")}</div>
             <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:6}}>
               {Object.keys(AMMO_CATALOG).map(g=>(
                 <button key={g} className={`pill${ep.ammoGroup===g?" on":""}`}
@@ -3204,20 +3225,20 @@ export default function App(){
             <div style={HDR}><span>GUN DATA</span></div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
-                <div style={LBL}>CARABINA</div>
-                <GearSelect label="Carabina" style={IN} options={RIFLES} value={ep.rifleName}
+                <div style={LBL}>{t("CARABINA")}</div>
+                <GearSelect label={t("Carabina")} style={IN} options={RIFLES} value={ep.rifleName}
                   onChange={v=>setEditingProfile(p=>({...p,rifleName:v}))}/>
               </div>
               <div>
-                <div style={LBL}>CANNA (POLLICI)</div>
-                <select aria-label="Lunghezza canna" style={IN} value={ep.barrelLengthIn??20} onChange={setN("barrelLengthIn")}>
+                <div style={LBL}>{t("CANNA (POLLICI)")}</div>
+                <select aria-label={t("Lunghezza canna")} style={IN} value={ep.barrelLengthIn??20} onChange={setN("barrelLengthIn")}>
                   {[...new Set([...BARRELS_IN,ep.barrelLengthIn??20])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}"</option>)}
                 </select>
               </div>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
-                <div style={LBL}>VELOCITÀ BOCCA</div>
+                <div style={LBL}>{t("VELOCITÀ BOCCA")}</div>
                 <div style={INROW}>
                   <NumInput style={ep.useMvTempTable?{...INFIELD,color:"rgba(255,255,255,.3)"}:INFIELD}
                     step={.1} placeholder="326.1"
@@ -3234,7 +3255,7 @@ export default function App(){
                 </div>
               </div>
               <div>
-                <div style={LBL}>ALTEZZA LINEA VISIVA</div>
+                <div style={LBL}>{t("ALTEZZA LINEA VISIVA")}</div>
                 <div style={INROW}>
                   <NumInput style={INFIELD} step={.1} placeholder="6.50"
                     value={ep.scopeHeightCm||""} onChange={setN("scopeHeightCm")}/>
@@ -3264,22 +3285,22 @@ export default function App(){
               ))}
             </div>
             {/* Stability factor display */}
-            <div style={LBL}>FATTORE DI STABILITÀ (livello del mare)</div>
+            <div style={LBL}>{t("FATTORE DI STABILITÀ (livello del mare)")}</div>
             <div style={{background:"rgba(0,0,0,.3)",border:"1px solid rgba(240,180,41,.2)",borderRadius:4,
               padding:"12px",textAlign:"center"}}>
               <span style={{fontFamily:"'Saira Stencil One',sans-serif",fontSize:16,color:AMB}}>
                 Sg = {Sg!==null?Sg:"—"}
               </span>
-              {Sg!==null&&Sg<1.5&&<div style={{fontSize:9,color:RED,marginTop:4}}>INSTABILE — aumenta twist o riduci lunghezza</div>}
-              {Sg!==null&&Sg>=1.5&&Sg<2.0&&<div style={{fontSize:9,color:AMB,marginTop:4}}>MARGINALE</div>}
-              {Sg!==null&&Sg>=2.0&&<div style={{fontSize:9,color:T.grn,marginTop:4}}>STABILE</div>}
+              {Sg!==null&&Sg<1.5&&<div style={{fontSize:9,color:RED,marginTop:4}}>{t("INSTABILE — aumenta twist o riduci lunghezza")}</div>}
+              {Sg!==null&&Sg>=1.5&&Sg<2.0&&<div style={{fontSize:9,color:AMB,marginTop:4}}>{t("MARGINALE")}</div>}
+              {Sg!==null&&Sg>=2.0&&<div style={{fontSize:9,color:T.grn,marginTop:4}}>{t("STABILE")}</div>}
             </div>
           </div>
 
           {/* ── Scope ── */}
           <div style={CARD}>
             <div style={HDR}><span>SCOPE</span></div>
-            <div style={LBL}>UNITÀ OTTICA</div>
+            <div style={LBL}>{t("UNITÀ OTTICA")}</div>
             <div style={{display:"flex",gap:8,marginBottom:12}}>
               {["MRAD","MOA"].map(v=>(
                 <button key={v} onClick={()=>setEditingProfile(p=>({...p,scopeUnit:v,reticleType:v==="MRAD"?"mrad":"MOA"}))}
@@ -3294,7 +3315,7 @@ export default function App(){
             </div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
               <div>
-                <div style={LBL}>PIANO FOCALE</div>
+                <div style={LBL}>{t("PIANO FOCALE")}</div>
                 <div style={{display:"flex",gap:4}}>
                   {["FFP","SFP"].map(v=>(
                     <button key={v} className={`pill${ep.scopePlane===v?" on":""}`}
@@ -3309,8 +3330,8 @@ export default function App(){
                 </div>
               </div>
               <div>
-                <div style={LBL}>MODELLO OTTICA</div>
-                <GearSelect label="Modello ottica" style={IN} options={OPTICS.map(o=>o.name)} value={ep.scopeName}
+                <div style={LBL}>{t("MODELLO OTTICA")}</div>
+                <GearSelect label={t("Modello ottica")} style={IN} options={OPTICS.map(o=>o.name)} value={ep.scopeName}
                   onChange={v=>setEditingProfile(p=>({...p,scopeName:v}))}/>
               </div>
             </div>
@@ -3318,9 +3339,9 @@ export default function App(){
 
           {/* ── Advanced Settings ── */}
           <div style={CARD}>
-            <div style={HDR}><span>IMPOSTAZIONI AVANZATE</span></div>
+            <div style={HDR}><span>{t("IMPOSTAZIONI AVANZATE")}</span></div>
             {/* Zero offset */}
-            <div style={{...LBL,marginBottom:8}}>OFFSET ZERO</div>
+            <div style={{...LBL,marginBottom:8}}>{t("OFFSET ZERO")}</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
               <div>
                 <div style={LBL}>ZERO HEIGHT</div>
@@ -3388,7 +3409,7 @@ export default function App(){
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,
               marginBottom:8,fontSize:9,color:"rgba(143,184,196,.5)",fontFamily:"'Share Tech Mono',monospace",
               letterSpacing:".08em",padding:"0 2px"}}>
-              <div>TEMPERATURA</div><div>VELOCITÀ</div><div/>
+              <div>{t("TEMPERATURA")}</div><div>{t("VELOCITÀ")}</div><div/>
             </div>
             {(ep.mvTempTable||[]).map(row=>(
               <div key={row.id} style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:8,marginBottom:8}}>
@@ -3414,7 +3435,7 @@ export default function App(){
                 border:"1px dashed rgba(143,184,196,.25)",borderRadius:6,color:CYN,
                 fontFamily:"'Share Tech Mono',monospace",fontSize:11,cursor:"pointer",
                 letterSpacing:".08em",minHeight:44}}>
-              + AGGIUNGI TEMPERATURA / VELOCITÀ
+              {t("+ AGGIUNGI TEMPERATURA / VELOCITÀ")}
             </button>
           </div>
 
@@ -3441,14 +3462,14 @@ export default function App(){
             ))}
             {(ep.dropScaleTable||[]).length===0&&(
               <div style={{textAlign:"center",padding:"16px 0",fontSize:9,color:"rgba(255,255,255,.2)",
-                fontFamily:"'Share Tech Mono',monospace"}}>Nessun fattore correttivo impostato</div>
+                fontFamily:"'Share Tech Mono',monospace"}}>{t("Nessun fattore correttivo impostato")}</div>
             )}
             <button onClick={()=>setEditingProfile(p=>({...p,dropScaleTable:[...(p.dropScaleTable||[]),{id:Date.now(),dist:100,factor:1.000}]}))}
               style={{width:"100%",padding:"11px",background:"transparent",
                 border:"1px dashed rgba(143,184,196,.25)",borderRadius:6,color:CYN,
                 fontFamily:"'Share Tech Mono',monospace",fontSize:11,cursor:"pointer",
                 letterSpacing:".08em",minHeight:44}}>
-              + AGGIUNGI FATTORE
+              {t("+ AGGIUNGI FATTORE")}
             </button>
           </div>
 
@@ -3457,7 +3478,7 @@ export default function App(){
             <div style={HDR}>
               <span>TRUING</span>
               <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <span style={{fontSize:11,color:"rgba(185,160,212,.5)"}}>Usa drag factor</span>
+                <span style={{fontSize:11,color:"rgba(185,160,212,.5)"}}>{t("Usa drag factor")}</span>
                 <div className="toggle-wrap" onClick={()=>setEditingProfile(p=>({...p,useTruing:!p.useTruing}))}>
                   <div className={`toggle-bg${ep.useTruing?" on":""}`}><div className="toggle-knob"/></div>
                 </div>
@@ -3471,18 +3492,18 @@ export default function App(){
                   value={ep.customDragFactor??1.0}
                   onChange={e=>setEditingProfile(p=>({...p,customDragFactor:+e.target.value}))}/>
                 <div style={{fontSize:10,color:"rgba(185,160,212,.4)",marginTop:4}}>
-                  1.000 = nessuna correzione · &gt;1 = più caduta · &lt;1 = meno caduta<br/>
-                  Usa il pannello TRUING (home) per calcolarlo automaticamente.
+                  {t("1.000 = nessuna correzione · >1 = più caduta · <1 = meno caduta")}<br/>
+                  {t("Usa il pannello TRUING (home) per calcolarlo automaticamente.")}
                 </div>
               </div>
             )}
             <div style={{fontSize:11,color:"rgba(185,160,212,.45)",marginBottom:8}}>
-              Inserisci le correzioni REALI misurate sul campo per ogni distanza ({unit==="MOA"?"MOA":"mrad"})
+              {t("Inserisci le correzioni REALI misurate sul campo per ogni distanza (")}{unit==="MOA"?"MOA":"mrad"})
             </div>
             {/* Header tabella */}
             {(ep.truingPoints||[]).length>0&&(
               <div style={{display:"grid",gridTemplateColumns:"52px 1fr 1fr 28px",gap:4,marginBottom:4}}>
-                {["DIST","ALZO MIS.","DATA",""].map(h=>(
+                {["DIST",t("ALZO MIS."),t("DATA"),""].map(h=>(
                   <div key={h} style={{fontSize:10,color:"rgba(185,160,212,.4)",letterSpacing:".08em"}}>{h}</div>
                 ))}
               </div>
@@ -3505,7 +3526,7 @@ export default function App(){
             ))}
             {(ep.truingPoints||[]).length===0&&(
               <div style={{textAlign:"center",padding:"12px 0",color:"rgba(185,160,212,.25)",fontSize:11}}>
-                Nessun punto inserito
+                {t("Nessun punto inserito")}
               </div>
             )}
             <button style={{width:"100%",padding:"10px",background:"rgba(185,160,212,.08)",
@@ -3513,15 +3534,15 @@ export default function App(){
               fontSize:9,letterSpacing:".1em",cursor:"pointer",borderRadius:4,marginTop:4}}
               onClick={()=>setEditingProfile(p=>({...p,truingPoints:[...(p.truingPoints||[]),
                 {id:Date.now(),dist:100,measuredMrad:null,date:new Date().toISOString().slice(0,10),notes:""}]}))}>
-              + AGGIUNGI PUNTO
+              {t("+ AGGIUNGI PUNTO")}
             </button>
           </div>
 
           {/* ── Note ── */}
           <div style={CARD}>
-            <div style={HDR}><span>NOTE</span></div>
+            <div style={HDR}><span>{t("NOTE")}</span></div>
             <textarea style={{...IN,resize:"vertical",minHeight:80}}
-              rows={3} placeholder="cariche, condizioni, note gara..."
+              rows={3} placeholder={t("cariche, condizioni, note gara...")}
               value={ep.notes??""} onChange={set("notes")}/>
           </div>
 
@@ -3537,13 +3558,13 @@ export default function App(){
               })
               shareProfiles([editingProfile])
               setActivePanel(null); setEditingProfile(null)
-            }}>SALVA PROFILO</button>
+            }}>{t("SALVA PROFILO")}</button>
             {profiles.find(p=>p.id===editingProfile.id)&&(
               <button className="btn-out red" style={{fontSize:11,padding:"10px 14px"}} onClick={()=>{
                 setProfiles(prev=>prev.filter(p=>p.id!==editingProfile.id))
                 if(activeProfileId===editingProfile.id)setActiveProfileId(null)
                 setActivePanel(null); setEditingProfile(null)
-              }}>ELIMINA</button>
+              }}>{t("ELIMINA")}</button>
             )}
           </div>
         </>
@@ -3554,7 +3575,7 @@ export default function App(){
       {mainTab==="reticle"&&(
         <ReticleTab rows={retRows} unit={unit} targets={retTargets} setTargets={setRetTargets}
           selected={retSel} onSelect={t=>{setRetSel(t.id);if(!stageRef.current){setDist(t.dist);distRef.current=t.dist}}}
-          windText={`Vento ${(+wx.wind).toFixed(1)} m/s.`} stage={currentStage}
+          windText={t("Vento {0} m/s.", (+wx.wind).toFixed(1))} stage={currentStage}
           imuRef={imuRef} send={m=>visorRef.current?.send(m)} visorOn={visorOn}
           note={activeProfile?.name||ammoKey} cards={cardViews} onAddStage={addCardStage}
           onDeleteStage={id=>setStages(prev=>prev.filter(y=>y.id!==id))}
@@ -3610,7 +3631,7 @@ export default function App(){
 
           {/* ── Tema ── */}
           <div style={SC}>
-            <div style={SH}>ASPETTO</div>
+            <div style={SH}>{t("ASPETTO")}</div>
             <div style={{display:"flex",gap:10}}>
               {[["dark","DARK","#12150d"],["light","LIGHT","#F0F2F5"]].map(([val,label,bg])=>(
                 <button key={val} onClick={()=>setTheme(val)}
@@ -3648,7 +3669,7 @@ export default function App(){
 
           {/* Munizione */}
           <div style={SC}>
-            <div style={SH}>MUNIZIONE RAPIDA</div>
+            <div style={SH}>{t("MUNIZIONE RAPIDA")}</div>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
               {Object.keys(AMMO_CATALOG).map(g=>(
                 <SBtn key={g} active={ammoGroup===g}
@@ -3664,7 +3685,7 @@ export default function App(){
             </select>
             {ammoData&&(
               <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8}}>
-                {[["BC G7",ammoData.bc_g7],["MV",ammoData.mv+"m/s"],["PESO",ammoData.wGr+"gr"],["CAL.",ammoData.dMm+"mm"]].map(([l,v])=>(
+                {[["BC G7",ammoData.bc_g7],["MV",ammoData.mv+"m/s"],[t("PESO"),ammoData.wGr+"gr"],["CAL.",ammoData.dMm+"mm"]].map(([l,v])=>(
                   <div key={l} style={{textAlign:"center",padding:"10px 4px",background:SF,borderRadius:8}}>
                     <div style={{fontSize:9,color:SB,fontFamily:"'Share Tech Mono',monospace",marginBottom:4}}>{l}</div>
                     <div style={{fontSize:13,color:ST,fontFamily:"'Saira Stencil One',sans-serif",fontWeight:700}}>{v}</div>
@@ -3676,10 +3697,10 @@ export default function App(){
 
           {/* Ottica */}
           <div style={SC}>
-            <div style={SH}>OTTICA / MONTATURA</div>
+            <div style={SH}>{t("OTTICA / MONTATURA")}</div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
               <div>
-                <div style={SL}>ALTEZZA LINEA VISIVA</div>
+                <div style={SL}>{t("ALTEZZA LINEA VISIVA")}</div>
                 <div style={SR}>
                   <NumInput style={SRF} step={.1} value={scopeH}
                     onChange={e=>setScopeH(+e.target.value)}/>
@@ -3699,34 +3720,34 @@ export default function App(){
 
           {/* Sistema unità */}
           <div style={SC}>
-            <div style={SH}>SISTEMA</div>
+            <div style={SH}>{t("SISTEMA")}</div>
             <div style={{marginBottom:12}}>
-              <div style={{...SH,fontSize:11,marginBottom:8}}>UNITÀ DI MISURA</div>
+              <div style={{...SH,fontSize:11,marginBottom:8}}>{t("UNITÀ DI MISURA")}</div>
               <div style={{display:"flex",gap:8}}>
                 <SBtn active={units==="metric"} onClick={()=>setUnits("metric")} style={{flex:1}}>
-                  METRICO (m · m/s · °C)
+                  {t("METRICO (m · m/s · °C)")}
                 </SBtn>
                 <SBtn active={units==="imp"} onClick={()=>setUnits("imp")} style={{flex:1}}>
-                  IMPERIALE (yd · fps · °F)
+                  {t("IMPERIALE (yd · fps · °F)")}
                 </SBtn>
               </div>
             </div>
             <div>
-              <div style={{...SH,fontSize:11,marginBottom:8}}>UNITÀ ANGOLARI</div>
+              <div style={{...SH,fontSize:11,marginBottom:8}}>{t("UNITÀ ANGOLARI")}</div>
               <div style={{display:"flex",gap:8}}>
                 <SBtn active={unit==="MOA"} onClick={()=>setUnit("MOA")} style={{flex:1}}>MOA</SBtn>
                 <SBtn active={unit==="MRAD"} onClick={()=>setUnit("MRAD")} style={{flex:1}}>MRAD</SBtn>
               </div>
             </div>
             <div style={{marginBottom:12}}>
-              <div style={{...SH,fontSize:11,marginBottom:8}}>MODELLO BALISTICO BC</div>
+              <div style={{...SH,fontSize:11,marginBottom:8}}>{t("MODELLO BALISTICO BC")}</div>
               <div style={{display:"flex",gap:8}}>
                 <SBtn active={bcModel==="G7"} onClick={()=>setBcModel("G7")} style={{flex:1}}>G7 (default)</SBtn>
                 <SBtn active={bcModel==="G1"} onClick={()=>setBcModel("G1")} style={{flex:1}}>G1</SBtn>
                 <SBtn active={bcModel==="CUSTOM"} onClick={()=>setBcModel("CUSTOM")} style={{flex:1}}>Custom</SBtn>
               </div>
               <div style={{fontSize:9,color:SG,fontFamily:"'Share Tech Mono',monospace",marginTop:6}}>
-                Usato solo se il profilo attivo non specifica un proprio modello BC. Ogni profilo (Edit Profile → Model) ha priorità su questo toggle globale. G1/G7 usano le vere curve di drag standard; Custom usa la curva caratteristica .22LR validata contro Applied Ballistics.
+                {t("Usato solo se il profilo attivo non specifica un proprio modello BC. Ogni profilo (Edit Profile → Model) ha priorità su questo toggle globale. G1/G7 usano le vere curve di drag standard; Custom usa la curva caratteristica .22LR validata contro Applied Ballistics.")}
               </div>
             </div>
           </div>
@@ -3734,7 +3755,7 @@ export default function App(){
           {/* Audio */}
           <div style={SC}>
             <div style={SH}>AUDIO</div>
-            <SToggle val={audio.enabled} label="Audio attivo"
+            <SToggle val={audio.enabled} label={t("Audio attivo")}
               onChange={()=>setAudio(a=>({...a,enabled:!a.enabled}))}/>
             {audio.enabled&&(
               <div style={{paddingTop:12,display:"flex",flexDirection:"column",gap:14}}>
@@ -3748,7 +3769,7 @@ export default function App(){
                 </div>
                 <div>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
-                    <span style={{...SL,marginBottom:0}}>FREQUENZA BIP</span>
+                    <span style={{...SL,marginBottom:0}}>{t("FREQUENZA BIP")}</span>
                     <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{audio.beepFreq}Hz</span>
                   </div>
                   <input type="range" style={{width:"100%",accentColor:SB}} min={220} max={1760} step={110}
@@ -3756,7 +3777,7 @@ export default function App(){
                 </div>
                 <div>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
-                    <span style={{...SL,marginBottom:0}}>DURATA BIP</span>
+                    <span style={{...SL,marginBottom:0}}>{t("DURATA BIP")}</span>
                     <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{Math.round(audio.beepDur*1000)}ms</span>
                   </div>
                   <input type="range" style={{width:"100%",accentColor:SB}} min={.05} max={.5} step={.05}
@@ -3765,7 +3786,7 @@ export default function App(){
                 <button onClick={()=>playBeep(audio.beepFreq,audio.beepDur,1)}
                   style={{padding:"11px",borderRadius:10,border:`1px solid ${SB}`,background:"transparent",
                     color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
-                  ▶ TEST BIP
+                  {t("▶ TEST BIP")}
                 </button>
               </div>
             )}
@@ -3773,19 +3794,33 @@ export default function App(){
 
           {/* Voce / TTS */}
           <div style={SC}>
-            <div style={SH}>VOCE (TTS)</div>
+            <div style={SH}>LINGUA · LANGUAGE</div>
+            <div style={{display:"flex",gap:8}}>
+              {[["it","ITALIANO"],["en","ENGLISH"]].map(([code,name])=>(
+                <button key={code} aria-pressed={lang===code} onClick={()=>changeLang(code)}
+                  style={{flex:1,height:44,border:`1px solid ${lang===code?SB:"rgba(255,255,255,.12)"}`,
+                    background:lang===code?"rgba(255,255,255,.08)":"transparent",color:lang===code?SB:SG,
+                    fontFamily:"'Barlow Condensed',sans-serif",fontWeight:700,letterSpacing:".14em",fontSize:15,cursor:"pointer"}}>{name}</button>
+              ))}
+            </div>
+            <div style={{fontSize:9,color:SG,fontFamily:"'Share Tech Mono',monospace",marginTop:6}}>
+              {t("Cambia testi, comandi vocali e voce. I comandi in italiano e in inglese funzionano comunque entrambi.")}
+            </div>
+          </div>
+          <div style={SC}>
+            <div style={SH}>{t("VOCE (TTS)")}</div>
             <div style={{display:"flex",flexDirection:"column",gap:14}}>
               <div>
-                <div style={{...SL,marginBottom:6}}>VOCE ITALIANA</div>
-                {availableItVoices.length===0?(
+                <div style={{...SL,marginBottom:6}}>{t("VOCE ITALIANA")}</div>
+                {availableVoices.length===0?(
                   <div style={{fontSize:11,color:SG,fontFamily:"'Share Tech Mono',monospace"}}>
-                    Nessuna voce it-IT trovata dal browser (riprova dopo aver aperto l'app almeno una volta).
+                    {t("Nessuna voce {0} trovata dal browser (riprova dopo aver aperto l'app almeno una volta).", speechLocale())}
                   </div>
                 ):(
                   <select value={ttsVoiceURI||""} onChange={e=>setTtsVoiceURI(e.target.value)}
                     style={{width:"100%",padding:"10px",borderRadius:8,background:SF,
                       color:ST,border:"1px solid rgba(255,255,255,.1)",fontFamily:"'Share Tech Mono',monospace",fontSize:12}}>
-                    {availableItVoices.map(v=>(
+                    {availableVoices.map(v=>(
                       <option key={v.voiceURI} value={v.voiceURI}>
                         {v.name}{/enhanced|premium|neural/i.test(v.name)?" ★":""}
                       </option>
@@ -3793,28 +3828,28 @@ export default function App(){
                   </select>
                 )}
                 <div style={{fontSize:9,color:SG,fontFamily:"'Share Tech Mono',monospace",marginTop:6}}>
-                  ★ = qualità superiore (Enhanced/Premium/Neural). Se non ne vedi nessuna con ★: iOS Impostazioni → Accessibilità → Contenuto vocale → Voci → Italiano → scarica una voce "Migliorata/Premium" (una tantum, ~100-200MB, poi funziona offline). La voce di sistema di default è quella compatta e suona robotica.
+                  {t("★ = qualità superiore (Enhanced/Premium/Neural). Se non ne vedi nessuna con ★: iOS Impostazioni → Accessibilità → Contenuto vocale → Voci → Italiano → scarica una voce \"Migliorata/Premium\" (una tantum, ~100-200MB, poi funziona offline). La voce di sistema di default è quella compatta e suona robotica.")}
                 </div>
               </div>
               <div>
                 <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
-                  <span style={{...SL,marginBottom:0}}>VELOCITÀ</span>
+                  <span style={{...SL,marginBottom:0}}>{t("VELOCITÀ VOCE")}</span>
                   <span style={{color:SB,fontSize:12,fontFamily:"'Saira Stencil One',sans-serif"}}>{ttsRate.toFixed(2)}×</span>
                 </div>
                 <input type="range" style={{width:"100%",accentColor:SB}} min={0.7} max={1.4} step={.05}
                   value={ttsRate} onChange={e=>setTtsRate(+e.target.value)}/>
               </div>
-              <button onClick={()=>speak("Vega pronta. Alza 1 virgola 8 MOA, vento 0 virgola 4 a destra.",true)}
+              <button onClick={()=>speak(t("Vega pronta. Alza 1 virgola 8 MOA, vento 0 virgola 4 a destra."),true)}
                 style={{padding:"11px",borderRadius:10,border:`1px solid ${SB}`,background:"transparent",
                   color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:13,cursor:"pointer",minHeight:44}}>
-                ▶ TEST VOCE
+                {t("▶ TEST VOCE")}
               </button>
             </div>
           </div>
 
           {/* Preset rapidi */}
           <div style={SC}>
-            <div style={SH}>PRESET RAPIDI</div>
+            <div style={SH}>{t("PRESET RAPIDI")}</div>
             {[
               {name:"Bergara B14 · XED · .22LR",ammo:".22LR Lapua SLR",grp:"RIMFIRE",h:6.5,z:50},
               {name:"Discovery XED · SK LR",      ammo:".22LR SK LR Match",grp:"RIMFIRE",h:6.5,z:50},
@@ -3835,17 +3870,17 @@ export default function App(){
 
           {/* Comandi vocali */}
           <div style={SC}>
-            <div style={SH}>COMANDI VOCALI</div>
+            <div style={SH}>{t("COMANDI VOCALI")}</div>
             <div style={{fontSize:11,color:SG,fontFamily:"'Share Tech Mono',monospace",marginBottom:10}}>
-              Parole brevi da sole; il resto con "Vega" davanti
+              {t("Parole brevi da sole; il resto con \"Vega\" davanti")}
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:0}}>
-              {[["timer [secondi]","imposta il tempo"],["via","fa partire il timer / lo stage"],
-                ["vai","colpo successivo"],["alzo","legge alzo e deriva"],
-                ["[distanza]","per esempio \"150\""],["stop","ferma il timer"],
-                ["stage [N]","carica lo stage"],["ripeti","ripete il bersaglio"],
-                ["Vega, vento 3 da sinistra","vento"],["Vega, temperatura / quota / zero","dati di tiro"],
-                ["Vega, millirad / MOA","cambia unità"]].map(([c,d])=>(
+              {[[t("timer [secondi]"),t("imposta il tempo")],[t("via"),t("fa partire il timer / lo stage")],
+                [t("vai"),t("colpo successivo")],[t("alzo"),t("legge alzo e deriva")],
+                [t("[distanza]"),t("per esempio \"150\"")],[t("stop"),t("ferma il timer")],
+                ["stage [N]",t("carica lo stage")],[t("ripeti"),t("ripete il bersaglio")],
+                [t("Vega, vento 3 da sinistra"),t("vento")],[t("Vega, temperatura / quota / zero"),t("dati di tiro")],
+                [t("Vega, millirad / MOA"),t("cambia unità")]].map(([c,d])=>(
                 <div key={c} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",
                   borderBottom:`1px solid ${SF}`}}>
                   <span style={{color:SB,fontFamily:"'Share Tech Mono',monospace",fontSize:12,fontWeight:700}}>{c}</span>
@@ -3885,8 +3920,8 @@ export default function App(){
     <nav className="bottom-nav">
       {[
         {tab:"home",   icon:"⊙", label:"HOME"},
-        {tab:"reticle",icon:"⌖",label:"RETICOLO"},
-        {tab:"profiles",icon:"👤",label:"PROFILI"},
+        {tab:"reticle",icon:"⌖",label:t("RETICOLO")},
+        {tab:"profiles",icon:"👤",label:t("PROFILI")},
         {tab:"setup",  icon:"⚙", label:"SETUP"},
       ].map(({tab,icon,label})=>(
         <button key={tab} className={`bnav-btn${mainTab===tab?" on":""}`}
